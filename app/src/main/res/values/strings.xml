@@ -8,13 +8,11 @@
     <string name="section_top">Più ascoltate</string>
     <string name="section_genres">Generi</string>
     <string name="section_search">Cerca</string>
-    <string name="section_genre_detail">Generi · %1$s</string>
 
     <string name="sub_favorites">Le tue stazioni, sempre a portata di telecomando</string>
     <string name="sub_italy">Le radio italiane più ascoltate</string>
     <string name="sub_top">Le stazioni più ascoltate nel mondo</string>
-    <string name="sub_genres">Scegli un genere</string>
-    <string name="sub_genre_detail">Premi Indietro per tornare ai generi</string>
+    <string name="sub_genre_detail">Le più ascoltate · %1$s</string>
     <string name="sub_search">Cerca una stazione per nome</string>
     <string name="sub_search_results">Risultati per «%1$s»</string>
 

@@ -24,10 +24,12 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.common.util.concurrent.ListenableFuture
 import it.ondaradio.tv.databinding.ActivityMainBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -38,12 +40,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var b: ActivityMainBinding
     private lateinit var favorites: FavoritesStore
     private lateinit var stationAdapter: StationAdapter
-    private lateinit var genreAdapter: GenreAdapter
+    private lateinit var genreAdapter: GenreChipAdapter
     private lateinit var navItems: Map<Section, TextView>
 
     private var section = Section.ITALY
     private var sectionShown = false
-    private var currentGenre: Genre? = null
+    private var currentGenre: Genre = Genres.ALL.first()
+    private var genreSelectJob: Job? = null
     private var lastSearch = ""
     private var loadJob: Job? = null
     private var focusContentWhenLoaded = false
@@ -80,7 +83,10 @@ class MainActivity : ComponentActivity() {
         )
 
         stationAdapter = StationAdapter(lifecycleScope, favorites, ::play, ::toggleFavorite)
-        genreAdapter = GenreAdapter(Genres.ALL, ::openGenre)
+        genreAdapter = GenreChipAdapter(Genres.ALL, ::onGenreFocused) { focusFirstItem() }
+        b.genreBar.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        b.genreBar.adapter = genreAdapter
+        b.genreBar.itemAnimator = null
         b.grid.layoutManager = GridLayoutManager(this, 4)
         b.grid.itemAnimator = null
         b.grid.setHasFixedSize(true)
@@ -149,6 +155,8 @@ class MainActivity : ComponentActivity() {
                 if (sec == Section.SEARCH) {
                     b.searchInput.requestFocus()
                     showKeyboard()
+                } else if (sec == Section.GENRES) {
+                    focusSelectedGenre()
                 } else {
                     focusFirstItem()
                 }
@@ -158,6 +166,13 @@ class MainActivity : ComponentActivity() {
         // Spostandosi nel menu a sinistra la sezione cambia subito. Se invece si arriva nel menu
         // dalla griglia, il focus torna sulla voce della sezione corrente (non su quella più vicina).
         b.root.viewTreeObserver.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
+            // Stessa regola per la barra dei generi: entrando dall'esterno si torna sul genere scelto,
+            // così salire dalla griglia non cambia genere per sbaglio.
+            if (isInside(newFocus, b.genreBar) && !isInside(oldFocus, b.genreBar)) {
+                val selected = b.genreBar.layoutManager?.findViewByPosition(genreAdapter.positionOf(currentGenre))
+                if (selected != null && selected !== newFocus) selected.requestFocus()
+                return@addOnGlobalFocusChangeListener
+            }
             val newSection = sectionOf(newFocus) ?: return@addOnGlobalFocusChangeListener
             val fromOutside = oldFocus == null || sectionOf(oldFocus) == null
             if (fromOutside && newSection != section) {
@@ -173,10 +188,12 @@ class MainActivity : ComponentActivity() {
     private fun sectionOf(view: View?): Section? =
         navItems.entries.firstOrNull { it.value === view }?.key
 
-    private fun isInRail(view: View?): Boolean {
+    private fun isInRail(view: View?): Boolean = isInside(view, b.rail)
+
+    private fun isInside(view: View?, container: View): Boolean {
         var v: View? = view
         while (v != null) {
-            if (v === b.rail) return true
+            if (v === container) return true
             v = v.parent as? View
         }
         return false
@@ -186,9 +203,10 @@ class MainActivity : ComponentActivity() {
         if (sec == section && sectionShown) return
         section = sec
         sectionShown = true
-        if (sec != Section.GENRES) currentGenre = null
+        if (sec != Section.GENRES) genreSelectJob?.cancel()
         navItems.forEach { (s, v) -> v.isSelected = s == sec }
         b.searchInput.isVisible = sec == Section.SEARCH
+        b.genreBar.isVisible = sec == Section.GENRES
         showSection()
     }
 
@@ -207,10 +225,7 @@ class MainActivity : ComponentActivity() {
             Section.TOP -> loadStations(
                 "top", getString(R.string.section_top), getString(R.string.sub_top)
             ) { RadioBrowserApi.top() }
-            Section.GENRES -> {
-                val genre = currentGenre
-                if (genre == null) showGenres() else openGenre(genre)
-            }
+            Section.GENRES -> openGenre(currentGenre)
             Section.SEARCH -> {
                 if (lastSearch.isEmpty()) {
                     loadJob?.cancel()
@@ -232,25 +247,30 @@ class MainActivity : ComponentActivity() {
         showList(favorites.all(), getString(R.string.empty_favorites))
     }
 
-    private fun showGenres() {
-        loadJob?.cancel()
-        currentGenre = null
-        setHeader(getString(R.string.section_genres), getString(R.string.sub_genres))
-        b.loading.isVisible = false
-        b.emptyState.isVisible = false
-        b.grid.isVisible = true
-        b.grid.adapter = genreAdapter
-        b.grid.scrollToPosition(0)
+    /** Spostandosi sulla barra dei generi le stazioni cambiano dopo una breve pausa (niente richieste a raffica). */
+    private fun onGenreFocused(genre: Genre) {
+        genreSelectJob?.cancel()
+        if (genre == currentGenre) return
+        genreSelectJob = lifecycleScope.launch {
+            delay(300)
+            openGenre(genre)
+        }
     }
 
     private fun openGenre(genre: Genre) {
         currentGenre = genre
-        focusContentWhenLoaded = true
+        genreAdapter.selectedTag = genre.tag
         loadStations(
             "genre:${genre.tag}",
-            getString(R.string.section_genre_detail, genre.label),
-            getString(R.string.sub_genre_detail),
+            getString(R.string.section_genres),
+            getString(R.string.sub_genre_detail, genre.label),
         ) { RadioBrowserApi.byTag(genre.tag) }
+    }
+
+    private fun focusSelectedGenre() {
+        val pos = genreAdapter.positionOf(currentGenre)
+        b.genreBar.scrollToPosition(pos)
+        b.genreBar.post { b.genreBar.layoutManager?.findViewByPosition(pos)?.requestFocus() }
     }
 
     // ---------------------------------------------------------------- caricamento
@@ -514,10 +534,8 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    section == Section.GENRES && currentGenre != null -> {
-                        showGenres()
-                        focusFirstItem()
-                    }
+                    section == Section.GENRES && !isInRail(currentFocus) &&
+                        !isInside(currentFocus, b.genreBar) -> focusSelectedGenre()
                     !isInRail(currentFocus) -> navItems[section]?.requestFocus()
                     else -> {
                         val now = SystemClock.elapsedRealtime()

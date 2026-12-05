@@ -9,7 +9,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
-import it.ondaradio.tv.databinding.ItemGenreBinding
+import it.ondaradio.tv.databinding.ItemGenreChipBinding
 import it.ondaradio.tv.databinding.ItemStationBinding
 import kotlinx.coroutines.CoroutineScope
 import java.util.Locale
@@ -138,24 +138,37 @@ class StationAdapter(
     }
 }
 
-class GenreAdapter(
+/** Barra orizzontale dei generi: il genere scelto resta evidenziato. */
+class GenreChipAdapter(
     private val genres: List<Genre>,
+    private val onFocused: (Genre) -> Unit,
     private val onClick: (Genre) -> Unit,
-) : RecyclerView.Adapter<GenreAdapter.Holder>() {
+) : RecyclerView.Adapter<GenreChipAdapter.Holder>() {
 
-    class Holder(val b: ItemGenreBinding) : RecyclerView.ViewHolder(b.root)
+    class Holder(val b: ItemGenreChipBinding) : RecyclerView.ViewHolder(b.root)
+
+    var selectedTag: String? = null
+        set(value) {
+            if (field == value) return
+            val old = field
+            field = value
+            genres.indexOfFirst { it.tag == old }.takeIf { it >= 0 }?.let(::notifyItemChanged)
+            genres.indexOfFirst { it.tag == value }.takeIf { it >= 0 }?.let(::notifyItemChanged)
+        }
+
+    fun positionOf(genre: Genre): Int = genres.indexOf(genre).coerceAtLeast(0)
 
     override fun getItemCount(): Int = genres.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        val b = ItemGenreBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        b.root.setOnFocusChangeListener { v, hasFocus -> FocusAnim.apply(v, hasFocus) }
-        return Holder(b)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(ItemGenreChipBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val genre = genres[position]
-        holder.b.root.text = genre.label
-        holder.b.root.setOnClickListener { onClick(genre) }
+        val chip = holder.b.root
+        chip.text = genre.label
+        chip.isSelected = genre.tag == selectedTag
+        chip.setOnClickListener { onClick(genre) }
+        chip.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onFocused(genre) }
     }
 }

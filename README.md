@@ -10,7 +10,7 @@ Web radio per Fire TV, pensata per il telecomando: decine di migliaia di stazion
 | Preferiti | Le tue stazioni salvate (si apre qui se ne hai) |
 | Italia | Le radio italiane più ascoltate |
 | Più ascoltate | Le stazioni più ascoltate nel mondo |
-| Generi | Pop, Rock, Jazz, Bossa Nova, Classica, Dance, Anni 80… |
+| Generi | Barra dei generi (Pop, Rock, Jazz, Bossa Nova, Classica…) con le stazioni sotto, già caricate |
 | Cerca | Ricerca per nome |
 
 **Telecomando**
