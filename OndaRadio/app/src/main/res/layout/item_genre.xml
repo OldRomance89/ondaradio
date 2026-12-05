@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="84dp"
+    android:layout_margin="9dp"
+    android:background="@drawable/bg_genre"
+    android:clickable="true"
+    android:drawableStart="@drawable/ic_music"
+    android:drawablePadding="12dp"
+    android:drawableTint="@color/text_button"
+    android:focusable="true"
+    android:fontFamily="sans-serif-medium"
+    android:gravity="center_vertical"
+    android:paddingStart="22dp"
+    android:paddingEnd="16dp"
+    android:singleLine="true"
+    android:textColor="@color/text_button"
+    android:textSize="19sp" />

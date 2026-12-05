@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Onda Radio</string>
+    <string name="brand">Onda</string>
+
+    <string name="section_favorites">Preferiti</string>
+    <string name="section_italy">Italia</string>
+    <string name="section_top">Più ascoltate</string>
+    <string name="section_genres">Generi</string>
+    <string name="section_search">Cerca</string>
+    <string name="section_genre_detail">Generi · %1$s</string>
+
+    <string name="sub_favorites">Le tue stazioni, sempre a portata di telecomando</string>
+    <string name="sub_italy">Le radio italiane più ascoltate</string>
+    <string name="sub_top">Le stazioni più ascoltate nel mondo</string>
+    <string name="sub_genres">Scegli un genere</string>
+    <string name="sub_genre_detail">Premi Indietro per tornare ai generi</string>
+    <string name="sub_search">Cerca una stazione per nome</string>
+    <string name="sub_search_results">Risultati per «%1$s»</string>
+
+    <string name="search_placeholder">Nome della stazione, es. Radio Deejay</string>
+    <string name="search_hint">Premi OK sulla casella qui sopra e scrivi il nome di una radio.</string>
+    <string name="search_too_short">Scrivi almeno 2 lettere</string>
+    <string name="tip_favorites">Tieni premuto OK oppure premi ☰ su una stazione per aggiungerla ai preferiti</string>
+
+    <string name="empty_favorites">Non hai ancora preferiti.\nTieni premuto OK su una stazione per aggiungerla.</string>
+    <string name="empty_results">Nessuna stazione trovata.</string>
+    <string name="error_catalog">Impossibile raggiungere il catalogo delle radio.\nControlla la connessione e riprova.</string>
+    <string name="retry">Riprova</string>
+
+    <string name="no_station">Nessuna stazione</string>
+    <string name="status_choose">Scegli una radio con il telecomando</string>
+    <string name="status_buffering">Connessione…</string>
+    <string name="status_live">In diretta</string>
+    <string name="status_paused">In pausa</string>
+    <string name="status_error">Stazione non raggiungibile</string>
+    <string name="error_stream">Questa stazione non risponde: provane un\'altra</string>
+    <string name="player_not_ready">Il player si sta avviando, riprova tra un attimo</string>
+
+    <string name="favorite_added">Aggiunta ai preferiti</string>
+    <string name="favorite_removed">Rimossa dai preferiti</string>
+    <string name="press_back_again">Premi di nuovo Indietro per uscire</string>
+
+    <string name="cd_play">Riproduci</string>
+    <string name="cd_pause">Pausa</string>
+    <string name="cd_add_favorite">Aggiungi ai preferiti</string>
+    <string name="cd_remove_favorite">Rimuovi dai preferiti</string>
+    <string name="cd_logo">Logo della stazione</string>
+</resources>

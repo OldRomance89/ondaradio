@@ -1,0 +1,145 @@
+package it.ondaradio.tv
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Client per il catalogo gratuito Radio Browser (https://www.radio-browser.info).
+ * Solo HTTPS, risposte di dimensione limitata, server ammessi solo *.api.radio-browser.info.
+ */
+object RadioBrowserApi {
+    private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+    private const val MAX_STATIONS = 500
+    private val HOST_RE = Regex("^[a-z0-9-]{1,30}\\.api\\.radio-browser\\.info$")
+    private val FALLBACK_HOSTS = listOf(
+        "de1.api.radio-browser.info",
+        "de2.api.radio-browser.info",
+        "fi1.api.radio-browser.info",
+    )
+
+    @Volatile
+    private var hosts: List<String>? = null
+
+    suspend fun italy(): List<Station> = search(mapOf("countrycode" to "IT"), 150)
+
+    suspend fun top(): List<Station> = search(emptyMap(), 120)
+
+    suspend fun byTag(tag: String): List<Station> = search(mapOf("tag" to tag), 120)
+
+    suspend fun byName(query: String): List<Station> = search(mapOf("name" to query), 120)
+
+    /** Segnala l'ascolto al catalogo (richiesto dalle regole d'uso dell'API). Gli errori vengono ignorati. */
+    suspend fun registerClick(uuid: String) {
+        if (!Safety.isValidUuid(uuid)) return
+        withContext(Dispatchers.IO) {
+            try {
+                requestWithFallback("/json/url/$uuid", 64 * 1024)
+            } catch (e: Exception) {
+                // non essenziale
+            }
+        }
+    }
+
+    private suspend fun search(params: Map<String, String>, limit: Int): List<Station> =
+        withContext(Dispatchers.IO) {
+            val query = buildString {
+                for ((key, value) in params) {
+                    append(key).append('=').append(URLEncoder.encode(value, "UTF-8")).append('&')
+                }
+                append("order=clickcount&reverse=true&hidebroken=true&limit=").append(limit)
+            }
+            parseStations(requestWithFallback("/json/stations/search?$query", MAX_RESPONSE_BYTES))
+        }
+
+    private fun parseStations(body: String): List<Station> {
+        val arr = JSONArray(body)
+        val seen = HashSet<String>()
+        val out = ArrayList<Station>()
+        val count = minOf(arr.length(), MAX_STATIONS)
+        for (i in 0 until count) {
+            val o = arr.optJSONObject(i) ?: continue
+            val station = Station.fromJson(o) ?: continue
+            // Il catalogo contiene molti doppioni con lo stesso nome: si tiene il più ascoltato.
+            if (seen.add(station.name.lowercase(Locale.ROOT))) out += station
+        }
+        return out
+    }
+
+    private fun requestWithFallback(path: String, maxBytes: Int): String {
+        var last: Exception? = null
+        for (host in serverList()) {
+            try {
+                return Http.getText("https://$host$path", maxBytes)
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw IOException("Catalogo non raggiungibile", last)
+    }
+
+    private fun serverList(): List<String> {
+        hosts?.let { return it }
+        val discovered = try {
+            val arr = JSONArray(Http.getText("https://all.api.radio-browser.info/json/servers", 64 * 1024))
+            (0 until arr.length())
+                .mapNotNull { arr.optJSONObject(it)?.optString("name")?.lowercase(Locale.ROOT) }
+                .filter { HOST_RE.matches(it) }
+                .distinct()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        val list = (discovered.shuffled() + FALLBACK_HOSTS).distinct().take(5)
+        if (discovered.isNotEmpty()) hosts = list
+        return list
+    }
+}
+
+/** Richieste HTTPS con timeout e limite di dimensione. */
+internal object Http {
+    private val userAgent = "OndaRadio/${BuildConfig.VERSION_NAME}"
+
+    fun getText(url: String, maxBytes: Int): String =
+        String(getBytes(url, maxBytes, "application/json"), Charsets.UTF_8)
+
+    fun getBytes(url: String, maxBytes: Int, accept: String): ByteArray {
+        if (!Safety.isHttpsUrl(url)) throw IOException("Solo connessioni HTTPS")
+        val conn = URL(url).openConnection() as HttpsURLConnection
+        try {
+            conn.connectTimeout = 8_000
+            conn.readTimeout = 12_000
+            conn.instanceFollowRedirects = true
+            conn.useCaches = false
+            conn.setRequestProperty("User-Agent", userAgent)
+            conn.setRequestProperty("Accept", accept)
+
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("HTTP $code")
+            // HttpURLConnection non segue redirect da https a http; controllo comunque l'URL finale.
+            if (!conn.url.protocol.equals("https", ignoreCase = true)) throw IOException("Redirect non sicuro")
+            if (conn.contentLengthLong > maxBytes) throw IOException("Risposta troppo grande")
+
+            conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) throw IOException("Risposta troppo grande")
+                    out.write(buffer, 0, n)
+                }
+                return out.toByteArray()
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

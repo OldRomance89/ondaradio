@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Molte web radio trasmettono ancora solo in http://, quindi lo stream audio
+        può essere in chiaro. Ci si fida solo dei certificati di sistema:
+        i certificati aggiunti dall'utente o da altre app vengono ignorati.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Il catalogo delle stazioni si raggiunge solo in HTTPS -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">radio-browser.info</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
