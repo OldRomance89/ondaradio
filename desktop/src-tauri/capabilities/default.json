@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Permessi minimi: solo gli eventi (titolo in onda) oltre ai comandi dell'app",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}

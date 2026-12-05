@@ -1,0 +1,25 @@
+[package]
+name = "onda-radio"
+version = "1.0.0"
+description = "Onda Radio: web radio portable per Windows"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Solo TLS in Rust puro (rustls): nessuna dipendenza da OpenSSL di sistema
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["time"] }
+url = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

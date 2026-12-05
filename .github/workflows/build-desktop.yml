@@ -1,0 +1,57 @@
+name: Build Windows (portable)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/build-desktop.yml"
+  workflow_dispatch:
+
+# Permessi minimi: il workflow legge solo il codice
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Strumenti di build (Tauri CLI)
+        run: npm ci
+
+      - name: Test del backend
+        working-directory: desktop/src-tauri
+        run: cargo test --release
+
+      - name: Build exe portable
+        run: npx tauri build --no-bundle
+
+      - name: Prepara pacchetto portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/OndaRadio | Out-Null
+          Copy-Item src-tauri/target/release/onda-radio.exe dist/OndaRadio/OndaRadio.exe
+          Copy-Item LEGGIMI.txt dist/OndaRadio/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OndaRadio-Windows-portable
+          path: desktop/dist/OndaRadio
+          retention-days: 14

@@ -137,3 +137,18 @@ app/src/main/java/it/ondaradio/tv/
   ImageLoader.kt       loghi (solo HTTPS, cache in memoria)
   Adapters.kt          griglie stazioni e generi
 ```
+
+---
+
+## Versione per Windows (portable)
+
+Nella cartella `desktop/` c'è la versione per PC: un solo `OndaRadio.exe`, senza installazione,
+con la stessa grafica, preferiti, generi, ricerca, volume e titolo del brano in onda.
+
+- **Build:** automatica su GitHub (*Actions → Build Windows (portable)*), l'artefatto
+  `OndaRadio-Windows-portable` contiene l'exe e il file `LEGGIMI.txt`.
+- **Dati portable:** preferiti e impostazioni stanno in `OndaRadio-data` accanto all'exe.
+- **Tecnologia:** Tauri 2 (backend Rust + WebView2 di Windows), quindi l'exe pesa pochi MB.
+- **Sicurezza:** CSP restrittiva, nessun plugin di sistema (file, shell) abilitato, tutte le richieste
+  al catalogo fatte dal backend Rust in HTTPS con le stesse validazioni dell'app Android,
+  interfaccia senza `innerHTML` su dati esterni.

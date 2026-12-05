@@ -1,0 +1,31 @@
+ONDA RADIO - versione portable per Windows
+==========================================
+
+Avvio
+  Doppio clic su OndaRadio.exe. Non serve installare nulla.
+  Puoi copiare la cartella dove vuoi, anche su una chiavetta USB.
+
+Dove salva i dati
+  Preferiti, ultima stazione e volume finiscono nella cartella "OndaRadio-data",
+  creata accanto all'exe. Per azzerare tutto basta cancellare quella cartella.
+  Se la cartella non è scrivibile (es. dentro "Programmi"), i dati vanno in
+  %LOCALAPPDATA%\it.ondaradio.desktop
+
+Comandi
+  Clic su una stazione ......... ascolta
+  Clic destro o stella ......... aggiungi / togli dai preferiti
+  Spazio ....................... play / pausa
+  Ctrl+F ....................... cerca
+
+Requisiti
+  Windows 10 o 11 con Microsoft Edge WebView2 (già presente su Windows 11
+  e sui Windows 10 aggiornati).
+
+Avviso SmartScreen
+  L'exe non è firmato con un certificato commerciale, quindi al primo avvio Windows
+  potrebbe mostrare "PC protetto da Windows". Clicca "Ulteriori informazioni" e poi
+  "Esegui comunque".
+
+Privacy
+  Nessun tracker e nessuna pubblicità. L'app si collega solo al catalogo
+  radio-browser.info (HTTPS), alle radio che ascolti e ai siti dei loro loghi.

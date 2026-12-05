@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Onda Radio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="logo.png" alt="" width="36" height="36">
+        <span>Onda</span>
+      </div>
+      <nav class="nav" aria-label="Sezioni">
+        <button class="nav-item" data-section="favorites">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+          Preferiti
+        </button>
+        <button class="nav-item" data-section="italy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+          Italia
+        </button>
+        <button class="nav-item" data-section="top">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6 2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/></svg>
+          Più ascoltate
+        </button>
+        <button class="nav-item" data-section="genres">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>
+          Generi
+        </button>
+        <button class="nav-item" data-section="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          Cerca
+        </button>
+      </nav>
+      <p class="tip">Clic destro o ★ per i preferiti<br>Spazio: play / pausa<br>Ctrl+F: cerca</p>
+    </aside>
+
+    <main class="content">
+      <header class="header">
+        <h1 id="title"></h1>
+        <p id="subtitle"></p>
+      </header>
+
+      <form id="searchForm" class="search hidden" autocomplete="off">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input id="searchInput" type="search" maxlength="60" spellcheck="false"
+               placeholder="Nome della stazione, es. Radio Deejay">
+        <button type="submit">Cerca</button>
+      </form>
+
+      <div id="genreBar" class="chips hidden" role="tablist" aria-label="Generi"></div>
+
+      <section class="results">
+        <div id="grid" class="grid"></div>
+        <div id="loading" class="loading hidden"><div class="spinner"></div></div>
+        <div id="message" class="message hidden">
+          <p id="messageText"></p>
+          <button id="retry" class="pill hidden">Riprova</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="player">
+    <div class="player-logo logo-box">
+      <span class="initials" id="playerInitials">♪</span>
+      <img id="playerImg" class="hidden" alt="" referrerpolicy="no-referrer">
+    </div>
+    <div class="player-info">
+      <div id="playerName" class="player-name">Nessuna stazione</div>
+      <div class="player-status"><span id="liveDot" class="dot"></span><span id="playerStatus">Scegli una radio</span></div>
+    </div>
+    <button id="favBtn" class="icon-btn" title="Aggiungi ai preferiti" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="favPath" d="M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z"/></svg>
+    </button>
+    <button id="playBtn" class="play-btn" title="Riproduci (Spazio)" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playPath" d="M8 5v14l11-7z"/></svg>
+    </button>
+    <div class="volume">
+      <button id="muteBtn" class="icon-btn small" title="Muto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="volPath" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.47 4.47 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/></svg>
+      </button>
+      <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume">
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="vendor/hls.light.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

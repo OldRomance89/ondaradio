@@ -1,0 +1,224 @@
+//! Client per il catalogo gratuito Radio Browser: solo HTTPS, risposte di dimensione limitata,
+//! server ammessi solo *.api.radio-browser.info.
+
+use crate::{safety, station::Station};
+use reqwest::{redirect, Client};
+use serde_json::Value;
+use std::{collections::HashSet, sync::Mutex, time::Duration};
+use url::form_urlencoded;
+
+const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STATIONS: usize = 500;
+const FALLBACK_HOSTS: [&str; 3] = [
+    "de1.api.radio-browser.info",
+    "de2.api.radio-browser.info",
+    "fi1.api.radio-browser.info",
+];
+
+/// Le sole ricerche che l'interfaccia può chiedere.
+pub enum Query {
+    Italy,
+    Top,
+    Tag(String),
+    Name(String),
+}
+
+impl Query {
+    pub fn parse(kind: &str, value: Option<&str>) -> Result<Query, String> {
+        match kind {
+            "italy" => Ok(Query::Italy),
+            "top" => Ok(Query::Top),
+            "tag" => {
+                let tag = value.unwrap_or("").trim().to_lowercase();
+                let valid = !tag.is_empty()
+                    && tag.len() <= 30
+                    && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '-');
+                if valid { Ok(Query::Tag(tag)) } else { Err("Genere non valido".into()) }
+            }
+            "name" => {
+                let name = safety::clean_text(value.unwrap_or(""), 60);
+                if name.chars().count() >= 2 { Ok(Query::Name(name)) } else { Err("Ricerca troppo corta".into()) }
+            }
+            _ => Err("Richiesta non valida".into()),
+        }
+    }
+
+    fn to_path(&self) -> String {
+        let mut q = form_urlencoded::Serializer::new(String::new());
+        let limit = match self {
+            Query::Italy => {
+                q.append_pair("countrycode", "IT");
+                "150"
+            }
+            Query::Top => "120",
+            Query::Tag(t) => {
+                q.append_pair("tag", t);
+                "120"
+            }
+            Query::Name(n) => {
+                q.append_pair("name", n);
+                "120"
+            }
+        };
+        q.append_pair("order", "clickcount")
+            .append_pair("reverse", "true")
+            .append_pair("hidebroken", "true")
+            .append_pair("limit", limit);
+        format!("/json/stations/search?{}", q.finish())
+    }
+}
+
+pub struct Api {
+    client: Client,
+    hosts: Mutex<Option<Vec<String>>>,
+}
+
+impl Api {
+    pub fn new() -> Result<Api, String> {
+        let client = Client::builder()
+            .user_agent(concat!("OndaRadio/", env!("CARGO_PKG_VERSION"), " (desktop)"))
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
+            .redirect(redirect::Policy::limited(5))
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Api { client, hosts: Mutex::new(None) })
+    }
+
+    pub async fn search(&self, query: Query) -> Result<Vec<Station>, String> {
+        let body = self.request_with_fallback(&query.to_path(), MAX_RESPONSE_BYTES).await?;
+        let json: Value = serde_json::from_slice(&body).map_err(|_| "Risposta del catalogo non valida".to_string())?;
+        let arr = json.as_array().ok_or("Risposta del catalogo non valida")?;
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for item in arr.iter().take(MAX_STATIONS) {
+            if let Some(st) = Station::from_api(item) {
+                // Il catalogo ha molti doppioni con lo stesso nome: si tiene il più ascoltato.
+                if seen.insert(st.name.to_lowercase()) {
+                    out.push(st);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Segnala l'ascolto al catalogo, come chiedono le regole d'uso dell'API. Errori ignorati.
+    pub async fn register_click(&self, uuid: &str) {
+        if safety::is_valid_uuid(uuid) {
+            let _ = self.request_with_fallback(&format!("/json/url/{uuid}"), 64 * 1024).await;
+        }
+    }
+
+    async fn request_with_fallback(&self, path: &str, max: usize) -> Result<Vec<u8>, String> {
+        for host in self.server_list().await {
+            if let Ok(body) = get_limited(&self.client, &format!("https://{host}{path}"), max).await {
+                return Ok(body);
+            }
+        }
+        Err("Catalogo delle radio non raggiungibile".into())
+    }
+
+    async fn server_list(&self) -> Vec<String> {
+        if let Some(list) = self.hosts.lock().ok().and_then(|h| h.clone()) {
+            return list;
+        }
+        let mut discovered: Vec<String> = Vec::new();
+        if let Ok(body) = get_limited(&self.client, "https://all.api.radio-browser.info/json/servers", 64 * 1024).await {
+            if let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(&body) {
+                for item in items {
+                    if let Some(name) = item.get("name").and_then(Value::as_str) {
+                        let name = name.to_ascii_lowercase();
+                        if is_allowed_host(&name) && !discovered.contains(&name) {
+                            discovered.push(name);
+                        }
+                    }
+                }
+            }
+        }
+        // Distribuisce il carico partendo da un server diverso a ogni avvio.
+        if !discovered.is_empty() {
+            let shift = (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0) as usize)
+                % discovered.len();
+            discovered.rotate_left(shift);
+        }
+        let mut list = discovered.clone();
+        for h in FALLBACK_HOSTS {
+            if !list.iter().any(|x| x == h) {
+                list.push(h.to_string());
+            }
+        }
+        list.truncate(5);
+        if !discovered.is_empty() {
+            if let Ok(mut h) = self.hosts.lock() {
+                *h = Some(list.clone());
+            }
+        }
+        list
+    }
+}
+
+fn is_allowed_host(name: &str) -> bool {
+    match name.strip_suffix(".api.radio-browser.info") {
+        Some(prefix) => {
+            !prefix.is_empty()
+                && prefix.len() <= 30
+                && prefix.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        }
+        None => false,
+    }
+}
+
+/// GET con limite di dimensione: si ferma appena la risposta supera `max` byte.
+async fn get_limited(client: &Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
+    let mut resp = client
+        .get(url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status().as_u16()));
+    }
+    if resp.url().scheme() != "https" {
+        return Err("Redirect non sicuro".into());
+    }
+    if resp.content_length().map_or(false, |l| l as usize > max) {
+        return Err("Risposta troppo grande".into());
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if out.len() + chunk.len() > max {
+            return Err("Risposta troppo grande".into());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts() {
+        assert!(is_allowed_host("de1.api.radio-browser.info"));
+        assert!(!is_allowed_host("evil.com"));
+        assert!(!is_allowed_host("x.api.radio-browser.info.evil.com"));
+        assert!(!is_allowed_host(".api.radio-browser.info"));
+    }
+
+    #[test]
+    fn queries() {
+        assert!(Query::parse("tag", Some("bossa")).is_ok());
+        assert!(Query::parse("tag", Some("<script>")).is_err());
+        assert!(Query::parse("name", Some("a")).is_err());
+        assert!(Query::parse("rm -rf", None).is_err());
+        let p = Query::parse("name", Some("Radio 105 & co")).unwrap().to_path();
+        assert!(p.contains("name=Radio+105+%26+co"));
+        assert!(p.contains("hidebroken=true"));
+    }
+}
