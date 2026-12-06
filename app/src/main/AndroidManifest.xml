@@ -56,14 +56,23 @@
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
-        <!-- Non esportato: nessun'altra app può collegarsi al player -->
+        <!--
+            Esportato perché Android Auto e i controlli di sistema possano collegarsi:
+            il servizio accetta solo controller fidati e rivalida ogni URL (vedi PlaybackService).
+        -->
         <service
             android:name=".PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Android Auto: app multimediale -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
     </application>
 </manifest>

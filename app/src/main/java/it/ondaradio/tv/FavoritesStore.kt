@@ -9,13 +9,12 @@ class FavoritesStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("onda_radio", Context.MODE_PRIVATE)
 
-    private var cache: MutableList<Station>? = null
-
     fun all(): List<Station> = load().toList()
 
     fun isFavorite(uuid: String): Boolean = load().any { it.uuid == uuid }
 
     /** Aggiunge o rimuove la stazione. Restituisce true se ora è tra i preferiti. */
+    @Synchronized
     fun toggle(station: Station): Boolean {
         val list = load()
         val index = list.indexOfFirst { it.uuid == station.uuid }
@@ -65,6 +64,10 @@ class FavoritesStore(context: Context) {
     }
 
     private companion object {
+        /** Condivisa tra schermate e servizio di riproduzione, così Android Auto vede subito i cambi. */
+        @Volatile
+        var cache: MutableList<Station>? = null
+
         const val KEY_FAVORITES = "favorites"
         const val KEY_LAST = "last_station"
         const val MAX_FAVORITES = 200

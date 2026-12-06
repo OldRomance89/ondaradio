@@ -13,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
@@ -34,7 +35,8 @@ import java.util.Locale
 
 /**
  * Interfaccia per telefono e tablet. Stessi dati, preferiti e player della versione TV;
- * qui però la radio continua in sottofondo (con la notifica) quando si esce dall'app.
+ * qui la radio continua in sottofondo con Home (con la notifica) e si ferma chiudendo l'app
+ * (tasto Indietro o chiusura dalle app recenti).
  */
 class PhoneActivity : ComponentActivity() {
 
@@ -112,6 +114,18 @@ class PhoneActivity : ComponentActivity() {
         b.playButton.setOnClickListener { togglePlayback() }
         b.favButton.setOnClickListener { currentStation?.let(::toggleFavorite) }
         b.playerStatus.isSelected = true // fa scorrere i titoli lunghi
+
+        // Indietro = chiudi l'app: la radio si ferma. Home invece la lascia suonare in sottofondo.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                controller?.run {
+                    pause()
+                    stop()
+                    clearMediaItems()
+                }
+                finish()
+            }
+        })
 
         currentStation = favorites.lastStation
         bindPlayerStation()

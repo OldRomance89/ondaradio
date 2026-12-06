@@ -28,11 +28,24 @@ se è su una TV o su un telefono e mostra l'interfaccia giusta.
 
 - Barra di navigazione in basso (Preferiti, Italia, Top, Generi, Cerca) e mini player.
 - **Tocca** una stazione per ascoltarla, **tienila premuta** per i preferiti.
-- Sul telefono la radio **continua in sottofondo** quando esci dall'app, con i comandi nella notifica
-  e sulla schermata di blocco. Su Android 13+ l'app chiede il permesso per le notifiche: serve solo a
-  mostrare quei comandi.
+- Con **Home** la radio continua in sottofondo, con i comandi nella notifica e sulla schermata di blocco.
+  Con **Indietro** o chiudendo l'app dalle app recenti la radio **si ferma**.
+- Su Android 13+ l'app chiede il permesso per le notifiche: serve solo a mostrare quei comandi.
 - Per installarlo: scarica lo zip dell'APK dal telefono, aprilo e consenti l'installazione da quella app
   (Android lo chiede la prima volta).
+
+## Android Auto
+
+Sullo schermo dell'auto Onda Radio mostra Preferiti, Italia, Più ascoltate e Generi; funzionano i comandi
+al volante, la ricerca e i comandi vocali ("Ok Google, metti Radio Deejay su Onda Radio").
+Se chiudi l'app dal telefono mentre sei collegato all'auto, la radio continua.
+
+Android Auto mostra solo app installate dal Play Store, quindi una volta va sbloccata l'opzione
+**Origini sconosciute** di Android Auto:
+
+1. Apri le impostazioni di Android Auto (Impostazioni → App → Android Auto → Altre impostazioni nell'app).
+2. Tocca 10 volte **Versione** in fondo alla pagina e conferma: si attivano le impostazioni sviluppatore.
+3. Menu ⋮ in alto a destra → **Impostazioni sviluppatore** → attiva **Origini sconosciute**.
 
 ## Requisiti
 
