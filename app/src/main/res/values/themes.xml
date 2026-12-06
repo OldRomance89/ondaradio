@@ -12,6 +12,31 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
 
+    <!-- Telefono: barra di stato visibile, colori scuri coerenti -->
+    <style name="Theme.OndaRadio.Phone">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:statusBarColor">@color/bg_top</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+    </style>
+
+    <style name="BottomNavItem">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">9dp</item>
+        <item name="android:paddingBottom">7dp</item>
+        <item name="android:drawablePadding">3dp</item>
+        <item name="android:drawableTint">@color/bottom_nav</item>
+        <item name="android:textColor">@color/bottom_nav</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
     <style name="NavItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">48dp</item>

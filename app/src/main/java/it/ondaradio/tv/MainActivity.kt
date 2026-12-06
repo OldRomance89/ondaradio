@@ -2,7 +2,6 @@ package it.ondaradio.tv
 
 import android.content.ComponentName
 import android.content.res.ColorStateList
-import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -17,7 +16,6 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -411,7 +409,7 @@ class MainActivity : ComponentActivity() {
         favorites.lastStation = station
         bindPlayerStation()
         if (!alreadyPlaying) {
-            c.setMediaItem(buildMediaItem(station))
+            c.setMediaItem(PlaybackService.mediaItemFor(station))
             c.prepare()
             c.play()
             lifecycleScope.launch { RadioBrowserApi.registerClick(station.uuid) }
@@ -426,7 +424,7 @@ class MainActivity : ComponentActivity() {
             // Nessuna stazione caricata, oppure errore: riparte da capo
             c.mediaItemCount == 0 || c.playerError != null ||
                 c.currentMediaItem?.mediaId != station.uuid -> {
-                c.setMediaItem(buildMediaItem(station))
+                c.setMediaItem(PlaybackService.mediaItemFor(station))
                 c.prepare()
                 c.play()
             }
@@ -440,26 +438,6 @@ class MainActivity : ComponentActivity() {
                 c.play()
             }
         }
-    }
-
-    private fun buildMediaItem(station: Station): MediaItem {
-        val uri = Uri.parse(station.streamUrl)
-        val extras = Bundle().apply { putBoolean(PlaybackService.EXTRA_HLS, station.isHls) }
-        val metadata = MediaMetadata.Builder()
-            .setArtist(station.name)
-            .setArtworkUri(station.faviconUrl?.let(Uri::parse))
-            .build()
-        return MediaItem.Builder()
-            .setMediaId(station.uuid)
-            .setUri(uri)
-            .setRequestMetadata(
-                MediaItem.RequestMetadata.Builder()
-                    .setMediaUri(uri)
-                    .setExtras(extras)
-                    .build()
-            )
-            .setMediaMetadata(metadata)
-            .build()
     }
 
     private fun toggleFavorite(station: Station) {

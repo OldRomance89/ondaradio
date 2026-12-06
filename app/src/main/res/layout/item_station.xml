@@ -4,6 +4,7 @@
     android:layout_height="178dp"
     android:layout_margin="9dp"
     android:background="@drawable/bg_card"
+    android:foreground="@drawable/ripple_card"
     android:clickable="true"
     android:focusable="true"
     android:longClickable="true">

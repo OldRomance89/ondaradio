@@ -1,4 +1,4 @@
-# Onda Radio per Fire TV
+# Onda Radio per Fire TV e telefono Android
 
 Web radio per Fire TV, pensata per il telecomando: decine di migliaia di stazioni dal catalogo gratuito
 [Radio Browser](https://www.radio-browser.info), preferiti, ricerca, generi e titolo del brano in onda.
@@ -20,6 +20,19 @@ Web radio per Fire TV, pensata per il telecomando: decine di migliaia di stazion
 - **Play/Pausa**: ferma o riprende la diretta (si ricollega al momento attuale)
 - **Home**: ferma la radio ed esce (con lo screensaver invece la radio continua)
 - **Indietro** due volte dal menu: esce e ferma la radio
+
+## Telefono e tablet Android
+
+Lo **stesso APK** funziona anche su telefono e tablet (Android 7.1 o successivo): all'avvio l'app capisce
+se è su una TV o su un telefono e mostra l'interfaccia giusta.
+
+- Barra di navigazione in basso (Preferiti, Italia, Top, Generi, Cerca) e mini player.
+- **Tocca** una stazione per ascoltarla, **tienila premuta** per i preferiti.
+- Sul telefono la radio **continua in sottofondo** quando esci dall'app, con i comandi nella notifica
+  e sulla schermata di blocco. Su Android 13+ l'app chiede il permesso per le notifiche: serve solo a
+  mostrare quei comandi.
+- Per installarlo: scarica lo zip dell'APK dal telefono, aprilo e consenti l'installazione da quella app
+  (Android lo chiede la prima volta).
 
 ## Requisiti
 

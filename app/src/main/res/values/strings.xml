@@ -26,6 +26,13 @@
     <string name="error_catalog">Impossibile raggiungere il catalogo delle radio.\nControlla la connessione e riprova.</string>
     <string name="retry">Riprova</string>
 
+    <!-- Telefono -->
+    <string name="nav_top">Top</string>
+    <string name="sub_favorites_phone">Le tue stazioni, a portata di dito</string>
+    <string name="empty_favorites_phone">Non hai ancora preferiti.\nTieni premuta una stazione per aggiungerla.</string>
+    <string name="search_hint_phone">Scrivi il nome di una radio qui sopra.</string>
+    <string name="status_choose_phone">Tocca una radio per ascoltarla</string>
+
     <string name="no_station">Nessuna stazione</string>
     <string name="status_choose">Scegli una radio con il telecomando</string>
     <string name="status_buffering">Connessione…</string>

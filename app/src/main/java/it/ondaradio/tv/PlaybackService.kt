@@ -1,23 +1,28 @@
 package it.ondaradio.tv
 
+import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Servizio di riproduzione: tiene viva la radio con lo screensaver attivo e gestisce
- * i tasti multimediali. Premendo Home la riproduzione viene fermata da MainActivity.
+ * Servizio di riproduzione. Sul telefono la radio continua in sottofondo con la notifica;
+ * sulla TV MainActivity la ferma quando si preme Home.
  * Il servizio non è esportato e accetta solo URL http/https validati.
  */
 class PlaybackService : MediaSessionService() {
@@ -47,9 +52,23 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
+        // Toccando la notifica (telefono) si torna all'app
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, RouterActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         mediaSession = MediaSession.Builder(this, player)
             .setCallback(SessionCallback())
+            .setSessionActivity(sessionActivity)
             .build()
+
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(R.drawable.ic_radio)
+            }
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -102,5 +121,26 @@ class PlaybackService : MediaSessionService() {
 
     companion object {
         const val EXTRA_HLS = "it.ondaradio.tv.EXTRA_HLS"
+
+        /** Elemento da passare al player: l'URI viaggia nei RequestMetadata e viene rivalidato dal servizio. */
+        fun mediaItemFor(station: Station): MediaItem {
+            val uri = Uri.parse(station.streamUrl)
+            val extras = Bundle().apply { putBoolean(EXTRA_HLS, station.isHls) }
+            val metadata = MediaMetadata.Builder()
+                .setArtist(station.name)
+                .setArtworkUri(station.faviconUrl?.let(Uri::parse))
+                .build()
+            return MediaItem.Builder()
+                .setMediaId(station.uuid)
+                .setUri(uri)
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder()
+                        .setMediaUri(uri)
+                        .setExtras(extras)
+                        .build()
+                )
+                .setMediaMetadata(metadata)
+                .build()
+        }
     }
 }
