@@ -14,6 +14,11 @@ val keystoreProps = Properties().apply {
 }
 val hasReleaseKey = !keystoreProps.getProperty("storeFile").isNullOrBlank()
 
+// Versione impostata dal workflow "Rilascia versione" (-PappVersion=x.y.z); in locale 1.6.0
+val appVersion = (findProperty("appVersion") as String?)?.trim().takeUnless { it.isNullOrEmpty() } ?: "1.6.0"
+require(Regex("^\\d{1,3}\\.\\d{1,2}\\.\\d{1,2}$").matches(appVersion)) { "Versione non valida: $appVersion" }
+val appVersionCode = appVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
+
 android {
     namespace = "it.ondaradio.tv"
     compileSdk = 35
@@ -23,8 +28,8 @@ android {
         // API 25 = Fire OS 6. Fire OS 7 = API 28, Fire OS 8 = API 30.
         minSdk = 25
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = appVersionCode
+        versionName = appVersion
     }
 
     signingConfigs {

@@ -20,6 +20,19 @@ pub struct AppState {
     pub last_station: Option<Station>,
     #[serde(default = "default_volume")]
     pub volume: f64,
+    /// Volume uniforme tra le stazioni
+    #[serde(default = "default_true")]
+    pub normalize: bool,
+    /// Risparmio dati: stream a qualità ridotta (max 64 kbps) quando disponibili
+    #[serde(default)]
+    pub data_saver: bool,
+    /// Ultimo controllo aggiornamenti (secondi Unix)
+    #[serde(default)]
+    pub last_update_check: u64,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_volume() -> f64 {
@@ -28,7 +41,14 @@ fn default_volume() -> f64 {
 
 impl Default for AppState {
     fn default() -> Self {
-        AppState { favorites: Vec::new(), last_station: None, volume: default_volume() }
+        AppState {
+            favorites: Vec::new(),
+            last_station: None,
+            volume: default_volume(),
+            normalize: true,
+            data_saver: false,
+            last_update_check: 0,
+        }
     }
 }
 
@@ -44,7 +64,14 @@ impl AppState {
             .take(MAX_FAVORITES)
             .collect();
         let volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { default_volume() };
-        AppState { favorites, last_station: self.last_station.and_then(Station::sanitized), volume }
+        AppState {
+            favorites,
+            last_station: self.last_station.and_then(Station::sanitized),
+            volume,
+            normalize: self.normalize,
+            data_saver: self.data_saver,
+            last_update_check: self.last_update_check,
+        }
     }
 }
 
@@ -127,7 +154,11 @@ mod tests {
         let mut bad = good.clone();
         bad.stream_url = "file:///x".into();
         store
-            .save(AppState { favorites: vec![good.clone(), bad, good.clone()], last_station: None, volume: 7.0 })
+            .save(AppState {
+                favorites: vec![good.clone(), bad, good.clone()],
+                volume: 7.0,
+                ..AppState::default()
+            })
             .unwrap();
         let loaded = store.load();
         assert_eq!(loaded.favorites, vec![good]);

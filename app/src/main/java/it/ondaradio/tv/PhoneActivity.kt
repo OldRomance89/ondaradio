@@ -59,6 +59,7 @@ class PhoneActivity : ComponentActivity() {
     private var currentStation: Station? = null
     private var toast: Toast? = null
     private var notificationAsked = false
+    private lateinit var settingsUi: SettingsUi
 
     // Serve solo a mostrare i comandi nella notifica (Android 13+); la radio suona comunque.
     private val notificationPermission =
@@ -98,6 +99,8 @@ class PhoneActivity : ComponentActivity() {
         b.grid.itemAnimator = null
         b.grid.setHasFixedSize(true)
 
+        settingsUi = SettingsUi(this)
+        b.settingsButton.setOnClickListener { settingsUi.show() }
         navItems.forEach { (sec, view) -> view.setOnClickListener { selectSection(sec) } }
         b.retryButton.setOnClickListener { reloadSection() }
         b.searchButton.setOnClickListener { submitSearch() }
@@ -131,6 +134,7 @@ class PhoneActivity : ComponentActivity() {
         bindPlayerStation()
         updatePlayerUi()
         selectSection(if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.ITALY)
+        settingsUi.checkOnStart()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

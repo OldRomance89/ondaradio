@@ -103,6 +103,30 @@ impl Api {
         Ok(out)
     }
 
+    /// Risparmio dati: la stessa radio (stesso nome e paese) a qualità più bassa, se esiste.
+    pub async fn lighter_variant(&self, station: &Station, max_kbps: u32) -> Option<Station> {
+        let mut q = form_urlencoded::Serializer::new(String::new());
+        q.append_pair("name", &station.name).append_pair("nameExact", "true");
+        if !station.country_code.is_empty() {
+            q.append_pair("countrycode", &station.country_code);
+        }
+        q.append_pair("order", "bitrate")
+            .append_pair("reverse", "false")
+            .append_pair("hidebroken", "true")
+            .append_pair("limit", "40");
+        let body = self
+            .request_with_fallback(&format!("/json/stations/search?{}", q.finish()), MAX_RESPONSE_BYTES)
+            .await
+            .ok()?;
+        let json: Value = serde_json::from_slice(&body).ok()?;
+        json.as_array()?
+            .iter()
+            .filter_map(Station::from_api)
+            .filter(|s| s.uuid != station.uuid && (24..=max_kbps).contains(&s.bitrate))
+            .filter(|s| station.bitrate == 0 || s.bitrate < station.bitrate)
+            .max_by_key(|s| s.bitrate)
+    }
+
     /// Segnala l'ascolto al catalogo, come chiedono le regole d'uso dell'API. Errori ignorati.
     pub async fn register_click(&self, uuid: &str) {
         if safety::is_valid_uuid(uuid) {

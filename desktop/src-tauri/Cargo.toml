@@ -1,6 +1,6 @@
 [package]
 name = "onda-radio"
-version = "1.0.0"
+version = "1.6.0"
 description = "Onda Radio: web radio portable per Windows"
 edition = "2021"
 publish = false
@@ -14,8 +14,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Solo TLS in Rust puro (rustls): nessuna dipendenza da OpenSSL di sistema
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "net", "io-util", "rt", "sync"] }
 url = "2"
+getrandom = "0.2"
+# Verifica degli aggiornamenti firmati
+ed25519-dalek = "2"
+sha2 = "0.10"
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
 
 [profile.release]
 codegen-units = 1

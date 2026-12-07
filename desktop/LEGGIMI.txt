@@ -17,6 +17,12 @@ Comandi
   Spazio ....................... play / pausa
   Ctrl+F ....................... cerca
 
+Impostazioni (icona ingranaggio)
+  Volume uniforme ............... stesso volume percepito su tutte le radio
+  Risparmio dati ................ usa versioni a max 64 kbps quando disponibili
+  Aggiornamenti ................. l'app controlla una volta al giorno e si aggiorna
+                                  da sola (solo file firmati da Onda Radio)
+
 Requisiti
   Windows 10 o 11 con Microsoft Edge WebView2 (già presente su Windows 11
   e sui Windows 10 aggiornati).

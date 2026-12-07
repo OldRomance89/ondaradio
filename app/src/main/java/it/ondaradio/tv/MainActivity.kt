@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var currentStation: Station? = null
     private var lastBackPress = 0L
     private var toast: Toast? = null
+    private lateinit var settingsUi: SettingsUi
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = updatePlayerUi()
@@ -89,6 +90,9 @@ class MainActivity : ComponentActivity() {
         b.grid.itemAnimator = null
         b.grid.setHasFixedSize(true)
 
+        settingsUi = SettingsUi(this)
+        b.navSettings.setOnClickListener { settingsUi.show() }
+
         setupNavigation()
         setupSearch()
         setupPlayerBar()
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
         val start = if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.ITALY
         selectSection(start)
         navItems[start]?.requestFocus()
+        settingsUi.checkOnStart()
     }
 
     override fun onStart() {

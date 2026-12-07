@@ -59,10 +59,29 @@ const state = {
   songTitle: '',
   nowGen: 0,
   loadToken: 0,
+  normalize: true,
+  dataSaver: false,
+  lastUpdateCheck: 0,
+  saverActive: false,  // la stazione corrente usa la versione leggera
 };
 const cache = new Map();
-const audio = new Audio();
-audio.preload = 'none';
+
+/*
+ * Due elementi audio:
+ * - graphAudio passa dal proxy locale (CORS) ed è collegato al volume uniforme;
+ * - directAudio collega la radio direttamente, come ripiego se il proxy non riesce.
+ */
+const graphAudio = new Audio();
+graphAudio.preload = 'none';
+graphAudio.crossOrigin = 'anonymous';
+const directAudio = new Audio();
+directAudio.preload = 'none';
+let active = graphAudio;
+let mode = 'proxy';          // proxy | hls | direct
+let reachedPlaying = false;
+let playToken = 0;
+let proxyFailures = 0;       // dopo 3 ripieghi riusciti si va diretti per il resto della sessione
+const leveler = new window.Leveler();
 let hls = null;
 
 let regionNames = null;
@@ -139,7 +158,14 @@ function saveState() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     invoke('save_state', {
-      state: { favorites: state.favorites, lastStation: state.current, volume: state.volume },
+      state: {
+        favorites: state.favorites,
+        lastStation: state.current,
+        volume: state.volume,
+        normalize: state.normalize,
+        dataSaver: state.dataSaver,
+        lastUpdateCheck: state.lastUpdateCheck,
+      },
     }).catch(() => toast('Impossibile salvare i preferiti'));
   }, 300);
 }
@@ -338,35 +364,81 @@ function markPlayingCard() {
 // ------------------------------------------------------------------ riproduzione
 
 function stopAudio() {
+  playToken++;
   if (hls) { hls.destroy(); hls = null; }
-  audio.pause();
-  audio.removeAttribute('src');
-  audio.load();
+  for (const a of [graphAudio, directAudio]) {
+    a.pause();
+    a.removeAttribute('src');
+    a.load();
+  }
+  invoke('close_stream').catch(() => {});
 }
 
-function play(st) {
+async function play(st) {
   if (state.current && state.current.uuid === st.uuid && (state.status === 'live' || state.status === 'buffering')) return;
   stopAudio();
+  const token = playToken;
   state.current = st;
   state.songTitle = '';
+  state.saverActive = false;
+  reachedPlaying = false;
   setStatus('buffering');
   bindPlayer();
   saveState();
+  // Il grafo audio va creato durante un'azione dell'utente (clic, tasto)
+  const graphReady = leveler.attach(graphAudio);
+  leveler.reset();
 
-  if (st.hls && window.Hls && window.Hls.isSupported()) {
-    hls = new window.Hls({ enableWorker: false, lowLatencyMode: false });
+  // Risparmio dati: se esiste, la stessa radio a qualità più bassa
+  let source = st;
+  if (state.dataSaver && (st.bitrate === 0 || st.bitrate > 64)) {
+    try {
+      const lighter = await invoke('lighter_variant', { station: st });
+      if (lighter) { source = lighter; state.saverActive = true; }
+    } catch (_) { /* si usa l'originale */ }
+    if (token !== playToken) return;
+  }
+
+  if (source.hls && window.Hls && window.Hls.isSupported() && graphReady) {
+    mode = 'hls';
+    active = graphAudio;
+    hls = new window.Hls({ enableWorker: false, lowLatencyMode: false, xhrSetup: (xhr) => { xhr.withCredentials = false; } });
     hls.on(window.Hls.Events.ERROR, (_e, data) => { if (data && data.fatal) onStreamError(); });
-    hls.loadSource(st.streamUrl);
-    hls.attachMedia(audio);
+    if (state.saverActive || state.dataSaver) hls.on(window.Hls.Events.MANIFEST_PARSED, () => { hls.autoLevelCapping = 0; });
+    hls.loadSource(source.streamUrl);
+    hls.attachMedia(graphAudio);
+  } else if (graphReady && proxyFailures < 3) {
+    try {
+      const info = await invoke('open_stream', { url: source.streamUrl });
+      if (token !== playToken) return;
+      state.nowGen = info.id;
+      mode = 'proxy';
+      active = graphAudio;
+      graphAudio.src = info.url;
+    } catch (_) {
+      if (token !== playToken) return;
+      playDirect(source);
+      return;
+    }
   } else {
-    audio.src = st.streamUrl;
+    playDirect(source);
+    return;
   }
   applyVolume();
-  audio.play().catch((err) => { if (err && err.name !== 'AbortError') onStreamError(); });
-
-  invoke('watch_now_playing', { url: st.streamUrl }).then((g) => { state.nowGen = g; }).catch(() => {});
+  active.play().catch((err) => { if (err && err.name !== 'AbortError') onMediaError(active); });
   invoke('register_click', { uuid: st.uuid }).catch(() => {});
   updateMediaSession();
+}
+
+/** Ripiego: collegamento diretto alla radio (niente volume uniforme né titolo del brano). */
+function playDirect(source) {
+  mode = 'direct';
+  active = directAudio;
+  graphAudio.pause();
+  graphAudio.removeAttribute('src');
+  directAudio.src = source.streamUrl;
+  applyVolume();
+  directAudio.play().catch((err) => { if (err && err.name !== 'AbortError') onStreamError(); });
 }
 
 /** È una diretta: "pausa" chiude lo stream, "play" si ricollega al momento attuale. */
@@ -374,7 +446,6 @@ function togglePlay() {
   if (!state.current) return;
   if (state.status === 'live' || state.status === 'buffering') {
     stopAudio();
-    invoke('watch_now_playing', { url: null }).then((g) => { state.nowGen = g; }).catch(() => {});
     state.songTitle = '';
     setStatus('paused');
   } else {
@@ -382,16 +453,34 @@ function togglePlay() {
   }
 }
 
+function onMediaError(elem) {
+  if (elem !== active || state.status === 'paused') return;
+  // Il proxy non ce l'ha fatta con questa radio: si riprova collegandosi direttamente
+  if (mode === 'proxy' && !reachedPlaying && state.current) {
+    proxyFailures++;
+    invoke('close_stream').catch(() => {});
+    playDirect(state.current);
+    return;
+  }
+  onStreamError();
+}
+
 function onStreamError() {
   stopAudio();
-  invoke('watch_now_playing', { url: null }).catch(() => {});
   setStatus('error');
   toast('Questa stazione non risponde: provane un\'altra');
 }
 
-audio.addEventListener('playing', () => setStatus('live'));
-audio.addEventListener('waiting', () => { if (state.status === 'live') setStatus('buffering'); });
-audio.addEventListener('error', () => { if (audio.getAttribute('src') || hls) onStreamError(); });
+for (const a of [graphAudio, directAudio]) {
+  a.addEventListener('playing', () => {
+    if (a !== active) return;
+    reachedPlaying = true;
+    if (mode === 'proxy') proxyFailures = 0;
+    setStatus('live');
+  });
+  a.addEventListener('waiting', () => { if (a === active && state.status === 'live') setStatus('buffering'); });
+  a.addEventListener('error', () => { if (a.getAttribute('src') || (a === graphAudio && hls)) onMediaError(a); });
+}
 
 function setStatus(s) {
   state.status = s;
@@ -408,7 +497,7 @@ function statusText() {
   if (!state.current) return 'Scegli una radio';
   switch (state.status) {
     case 'buffering': return 'Connessione…';
-    case 'live': return state.songTitle || 'In diretta';
+    case 'live': return state.songTitle || (state.saverActive ? 'In diretta · risparmio dati' : 'In diretta');
     case 'error': return 'Stazione non raggiungibile';
     default: return 'In pausa';
   }
@@ -432,8 +521,11 @@ function updateFavButton() {
 }
 
 function applyVolume() {
-  audio.volume = state.volume;
-  audio.muted = state.muted;
+  const v = state.muted ? 0 : state.volume;
+  // Con il volume uniforme il volume dell'utente si applica dopo l'elaborazione
+  graphAudio.volume = 1;
+  leveler.setVolume(v);
+  directAudio.volume = v;
   const shown = state.muted ? 0 : Math.round(state.volume * 100);
   el.volume.value = String(shown);
   el.volume.style.setProperty('--vol', `${shown}%`);
@@ -455,7 +547,7 @@ function updateMediaSession() {
 // ------------------------------------------------------------------ eventi
 
 function setupEvents() {
-  document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => selectSection(b.dataset.section)));
+  document.querySelectorAll('.nav-item[data-section]').forEach((b) => b.addEventListener('click', () => selectSection(b.dataset.section)));
 
   el.searchForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -501,6 +593,69 @@ function setupEvents() {
   });
 }
 
+// ------------------------------------------------------------------ impostazioni e aggiornamenti
+
+function setupSettings() {
+  const panel = $('settingsPanel');
+  const optNormalize = $('optNormalize');
+  const optSaver = $('optSaver');
+  const open = () => {
+    optNormalize.checked = state.normalize;
+    optSaver.checked = state.dataSaver;
+    panel.classList.remove('hidden');
+    $('closeSettings').focus();
+  };
+  const close = () => panel.classList.add('hidden');
+  $('settingsBtn').addEventListener('click', open);
+  $('closeSettings').addEventListener('click', close);
+  panel.addEventListener('click', (e) => { if (e.target === panel) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+  optNormalize.addEventListener('change', () => {
+    state.normalize = optNormalize.checked;
+    leveler.setEnabled(state.normalize);
+    saveState();
+  });
+  optSaver.addEventListener('change', () => {
+    state.dataSaver = optSaver.checked;
+    saveState();
+    toast(state.dataSaver ? 'Risparmio dati attivo dalla prossima stazione' : 'Risparmio dati disattivato');
+  });
+  $('checkUpdateBtn').addEventListener('click', () => checkUpdate(false));
+  $('updateLater').addEventListener('click', () => $('updateBanner').classList.add('hidden'));
+  $('updateNow').addEventListener('click', installUpdate);
+
+  invoke('app_version').then((v) => { $('versionText').textContent = `Versione ${v}`; }).catch(() => {});
+}
+
+async function checkUpdate(silent) {
+  state.lastUpdateCheck = Math.floor(Date.now() / 1000);
+  saveState();
+  try {
+    const release = await invoke('check_update');
+    if (!release) { if (!silent) toast('Hai già l\'ultima versione'); return; }
+    $('updateText').textContent = `È disponibile Onda Radio ${release.version}`;
+    $('updateNow').disabled = false;
+    $('updateLater').disabled = false;
+    $('updateBanner').classList.remove('hidden');
+    $('settingsPanel').classList.add('hidden');
+  } catch (_) {
+    if (!silent) toast('Impossibile controllare gli aggiornamenti');
+  }
+}
+
+async function installUpdate() {
+  $('updateText').textContent = 'Scarico e verifico l\'aggiornamento…';
+  $('updateNow').disabled = true;
+  $('updateLater').disabled = true;
+  try {
+    await invoke('install_update'); // in caso di successo l'app si riavvia da sola
+  } catch (err) {
+    $('updateText').textContent = typeof err === 'string' ? err : 'Aggiornamento non riuscito';
+    $('updateLater').disabled = false;
+  }
+}
+
 // ------------------------------------------------------------------ avvio
 
 async function start() {
@@ -511,11 +666,18 @@ async function start() {
     state.favorites = Array.isArray(saved.favorites) ? saved.favorites : [];
     state.current = saved.lastStation || null;
     state.volume = typeof saved.volume === 'number' ? saved.volume : 0.8;
+    state.normalize = saved.normalize !== false;
+    state.dataSaver = saved.dataSaver === true;
+    state.lastUpdateCheck = Number(saved.lastUpdateCheck) || 0;
   } catch (_) { /* primo avvio */ }
+  leveler.setEnabled(state.normalize);
+  setupSettings();
   applyVolume();
   bindPlayer();
   setStatus('idle');
   selectSection(state.favorites.length ? 'favorites' : 'italy');
+  // Al massimo un controllo al giorno, in silenzio se non c'è nulla di nuovo
+  if (Date.now() / 1000 - state.lastUpdateCheck > 86400) checkUpdate(true);
 }
 
 start();

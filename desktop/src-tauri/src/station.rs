@@ -49,7 +49,10 @@ impl Station {
 
     /// Rivalida tutti i campi: usata anche per i dati che arrivano dall'interfaccia o dal file salvato.
     pub fn sanitized(self) -> Option<Station> {
-        if !safety::is_valid_uuid(&self.uuid) || !safety::is_allowed_stream_url(&self.stream_url) {
+        if !safety::is_valid_uuid(&self.uuid)
+            || !safety::is_allowed_stream_url(&self.stream_url)
+            || !safety::is_public_host(&self.stream_url)
+        {
             return None;
         }
         let name = safety::clean_text(&self.name, 80);
@@ -61,7 +64,7 @@ impl Station {
             uuid: self.uuid.to_ascii_lowercase(),
             name,
             stream_url: self.stream_url,
-            favicon_url: self.favicon_url.filter(|f| safety::is_https_url(f)),
+            favicon_url: self.favicon_url.filter(|f| safety::is_https_url(f) && safety::is_public_host(f)),
             country_code: if safety::is_country_code(&self.country_code) { self.country_code } else { String::new() },
             tags: self
                 .tags
@@ -106,5 +109,12 @@ mod tests {
             "url_resolved": "file:///etc/passwd"
         });
         assert!(Station::from_api(&bad).is_none());
+
+        let lan = serde_json::json!({
+            "stationuuid": "9617a958-0601-11e8-ae97-52543be04c81",
+            "name": "Router",
+            "url_resolved": "http://192.168.1.1/cgi-bin/reboot"
+        });
+        assert!(Station::from_api(&lan).is_none());
     }
 }

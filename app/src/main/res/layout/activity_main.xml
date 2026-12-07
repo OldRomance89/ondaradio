@@ -85,6 +85,13 @@
                 android:layout_weight="1" />
 
             <TextView
+                android:id="@+id/navSettings"
+                style="@style/NavItem"
+                android:layout_marginBottom="12dp"
+                android:drawableStart="@drawable/ic_settings"
+                android:text="@string/settings" />
+
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="2dp"

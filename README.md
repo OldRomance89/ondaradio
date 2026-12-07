@@ -47,6 +47,30 @@ Android Auto mostra solo app installate dal Play Store, quindi una volta va sblo
 2. Tocca 10 volte **Versione** in fondo alla pagina e conferma: si attivano le impostazioni sviluppatore.
 3. Menu ⋮ in alto a destra → **Impostazioni sviluppatore** → attiva **Origini sconosciute**.
 
+## Aggiornamenti senza disinstallare
+
+Dalla versione 1.6.0 tutte le app (Fire TV, telefono, Windows) controllano una volta al giorno se c'è
+una nuova release su GitHub e propongono l'aggiornamento; si può controllare anche a mano da
+**Impostazioni → Controlla aggiornamenti**.
+
+**Per pubblicare una nuova versione:** GitHub → *Actions* → **Rilascia versione** → *Run workflow* →
+scrivi il numero (es. `1.6.1`) e, se vuoi, le novità. Il workflow compila, firma e pubblica tutto.
+
+Sicurezza degli aggiornamenti:
+- **Android:** l'APK è firmato con la chiave personale (secret `KEYSTORE_*`); l'app verifica lo SHA-256
+  pubblicato e che il certificato sia lo stesso dell'app installata, e Android rifiuta comunque
+  aggiornamenti firmati da altri. L'installazione va sempre confermata dall'utente.
+- **Windows:** l'exe è firmato con una chiave Ed25519 (secret `UPDATE_SIGNING_KEY`) la cui parte pubblica è
+  dentro l'app; la firma copre versione e contenuto esatto del file. Exe non firmati vengono rifiutati.
+- Le action di GitHub sono bloccate su commit precisi e Dependabot segnala gli aggiornamenti.
+
+## Impostazioni
+
+| Opzione | Cosa fa |
+|---|---|
+| Volume uniforme | Alza le radio deboli e abbassa quelle forti (max ±12 dB), in modo graduale, con limitatore anti-distorsione |
+| Risparmio dati | Quando esiste, usa la stessa radio a max 64 kbps (≈ 29 MB/ora invece di ≈ 58). Android: di default solo su rete mobile |
+
 ## Requisiti
 
 Serve una Fire TV con **Fire OS 6 o successivo** (Fire TV Stick 2ª gen. e successivi, 4K, 4K Max, Cube…).

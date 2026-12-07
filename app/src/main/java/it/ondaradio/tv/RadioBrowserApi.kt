@@ -17,6 +17,7 @@ import javax.net.ssl.HttpsURLConnection
 object RadioBrowserApi {
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
     private const val MAX_STATIONS = 500
+    private const val MIN_SAVER_KBPS = 24
     private val HOST_RE = Regex("^[a-z0-9-]{1,30}\\.api\\.radio-browser\\.info$")
     private val FALLBACK_HOSTS = listOf(
         "de1.api.radio-browser.info",
@@ -35,6 +36,23 @@ object RadioBrowserApi {
 
     suspend fun byName(query: String): List<Station> = search(mapOf("name" to query), 120)
 
+    /**
+     * Risparmio dati: cerca la stessa radio (stesso nome e paese) trasmessa a qualità più bassa,
+     * preferendo la più alta che non supera [maxKbps]. Null se non esiste una versione più leggera.
+     */
+    suspend fun lighterVariant(station: Station, maxKbps: Int): Station? {
+        val params = buildMap {
+            put("name", station.name)
+            put("nameExact", "true")
+            if (station.countryCode.isNotEmpty()) put("countrycode", station.countryCode)
+        }
+        val candidates = search(params, 40, order = "bitrate", reverse = false, dedupe = false)
+        return candidates
+            .filter { it.uuid != station.uuid && it.bitrate in MIN_SAVER_KBPS..maxKbps }
+            .filter { station.bitrate == 0 || it.bitrate < station.bitrate }
+            .maxByOrNull { it.bitrate }
+    }
+
     /** Segnala l'ascolto al catalogo (richiesto dalle regole d'uso dell'API). Gli errori vengono ignorati. */
     suspend fun registerClick(uuid: String) {
         if (!Safety.isValidUuid(uuid)) return
@@ -47,18 +65,26 @@ object RadioBrowserApi {
         }
     }
 
-    private suspend fun search(params: Map<String, String>, limit: Int): List<Station> =
+    private suspend fun search(
+        params: Map<String, String>,
+        limit: Int,
+        order: String = "clickcount",
+        reverse: Boolean = true,
+        dedupe: Boolean = true,
+    ): List<Station> =
         withContext(Dispatchers.IO) {
             val query = buildString {
                 for ((key, value) in params) {
                     append(key).append('=').append(URLEncoder.encode(value, "UTF-8")).append('&')
                 }
-                append("order=clickcount&reverse=true&hidebroken=true&limit=").append(limit)
+                append("order=").append(order)
+                append("&reverse=").append(reverse)
+                append("&hidebroken=true&limit=").append(limit)
             }
-            parseStations(requestWithFallback("/json/stations/search?$query", MAX_RESPONSE_BYTES))
+            parseStations(requestWithFallback("/json/stations/search?$query", MAX_RESPONSE_BYTES), dedupe)
         }
 
-    private fun parseStations(body: String): List<Station> {
+    private fun parseStations(body: String, dedupe: Boolean = true): List<Station> {
         val arr = JSONArray(body)
         val seen = HashSet<String>()
         val out = ArrayList<Station>()
@@ -67,7 +93,7 @@ object RadioBrowserApi {
             val o = arr.optJSONObject(i) ?: continue
             val station = Station.fromJson(o) ?: continue
             // Il catalogo contiene molti doppioni con lo stesso nome: si tiene il più ascoltato.
-            if (seen.add(station.name.lowercase(Locale.ROOT))) out += station
+            if (!dedupe || seen.add(station.name.lowercase(Locale.ROOT))) out += station
         }
         return out
     }

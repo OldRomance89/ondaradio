@@ -29,6 +29,45 @@ fn check_url(raw: &str, schemes: &[&str]) -> bool {
     }
 }
 
+/// Vero se l'URL punta a un host pubblico. Blocca indirizzi della rete locale, loopback,
+/// link-local e nomi come `localhost` o `*.local`: il catalogo è compilato da chiunque e non
+/// deve poter far contattare all'app il router o altri dispositivi di casa.
+/// (Non protegge da un nome DNS pubblico che risolve verso un IP privato.)
+pub fn is_public_host(raw: &str) -> bool {
+    let Ok(u) = Url::parse(raw) else { return false };
+    match u.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_broadcast()
+                || ip.is_multicast()
+                || ip.octets()[0] == 0
+                || (ip.octets()[0] == 100 && (ip.octets()[1] & 0xC0) == 64)) // 100.64.0.0/10 (CGNAT)
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            let seg = ip.segments();
+            let mapped_v4 = ip.to_ipv4_mapped();
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || (seg[0] & 0xfe00) == 0xfc00 // unique local fc00::/7
+                || (seg[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
+                || mapped_v4.map_or(false, |v4| v4.is_private() || v4.is_loopback() || v4.is_link_local()))
+        }
+        Some(url::Host::Domain(d)) => {
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
+            !(d == "localhost"
+                || [".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa", ".corp", ".intranet"]
+                    .iter()
+                    .any(|suffix| d.ends_with(suffix))
+                || !d.contains('.'))
+        }
+        None => false,
+    }
+}
+
 /// UUID nel formato 8-4-4-4-12 esadecimale.
 pub fn is_valid_uuid(value: &str) -> bool {
     let parts: Vec<&str> = value.split('-').collect();
@@ -90,6 +129,23 @@ mod tests {
         assert!(!is_allowed_stream_url("not a url"));
         assert!(!is_https_url("http://x.com/a.png"));
         assert!(is_https_url("https://x.com/a.png"));
+    }
+
+    #[test]
+    fn public_hosts() {
+        assert!(is_public_host("http://stream.example.it/live"));
+        assert!(is_public_host("https://8.8.8.8/x"));
+        assert!(!is_public_host("http://192.168.1.1/reboot"));
+        assert!(!is_public_host("http://10.0.0.5:8000/"));
+        assert!(!is_public_host("http://127.0.0.1:631/"));
+        assert!(!is_public_host("http://169.254.169.254/latest"));
+        assert!(!is_public_host("http://[::1]/"));
+        assert!(!is_public_host("http://[fd00::1]/"));
+        assert!(!is_public_host("http://[::ffff:192.168.0.1]/"));
+        assert!(!is_public_host("http://localhost:8080/"));
+        assert!(!is_public_host("http://nas.local/"));
+        assert!(!is_public_host("http://router/"));
+        assert!(!is_public_host("http://100.64.1.1/"));
     }
 
     #[test]

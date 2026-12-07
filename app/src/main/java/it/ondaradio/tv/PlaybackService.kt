@@ -1,7 +1,9 @@
 package it.ondaradio.tv
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
@@ -10,9 +12,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -29,6 +35,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -37,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - Telefono: la radio continua in sottofondo con la notifica; si ferma chiudendo l'app.
  * - TV: MainActivity la ferma quando si preme Home.
  * - Android Auto: elenco di Preferiti, Italia, Più ascoltate e Generi, ricerca vocale.
+ * - Volume uniforme (AutoGain) e risparmio dati (stessa radio a bitrate più basso su rete a consumo).
  *
  * Il servizio deve essere esportato perché Android Auto possa collegarsi, quindi accetta
  * solo controller fidati (l'app stessa, sistema, Android Auto, Assistente) e ogni URL
@@ -47,6 +56,11 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var favorites: FavoritesStore
+    private lateinit var settings: AppSettings
+    private val agc = AutoGain()
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == AppSettings.KEY_NORMALIZE) agc.enabled = settings.normalize
+    }
 
     /** Stazioni mostrate nelle liste, per riprodurle quando Android Auto chiede solo l'id. */
     private val known = ConcurrentHashMap<String, Station>()
@@ -56,6 +70,9 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         favorites = FavoritesStore(this)
+        settings = AppSettings(this)
+        agc.enabled = settings.normalize
+        settings.onChange(settingsListener)
 
         // Solo sorgenti HTTP(S): niente file locali o content:// anche se qualcuno ci provasse.
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -69,7 +86,21 @@ class PlaybackService : MediaLibraryService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        // Volume uniforme: il nostro processore audio entra nella catena di ExoPlayer
+        val loudness = LoudnessProcessor(agc)
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf<AudioProcessor>(loudness))
+                .build()
+        }
+
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -113,6 +144,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        settings.removeOnChange(settingsListener)
         scope.cancel()
         session?.run {
             player.release()
@@ -181,7 +213,17 @@ class PlaybackService : MediaLibraryService() {
 
     /** Trasforma una richiesta di riproduzione in un elemento sicuro e riproducibile. */
     private suspend fun resolve(item: MediaItem): MediaItem? {
-        // 1) Dall'app: URI esplicito, rivalidato
+        // 1) Dall'app: la stazione viaggia nei metadati della richiesta e viene rivalidata
+        val fromApp = item.requestMetadata.extras?.getString(EXTRA_STATION)?.let { raw ->
+            try {
+                Station.fromJson(JSONObject(raw))
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (fromApp != null) return playbackItem(fromApp)
+
+        // URI esplicito senza dati della stazione: rivalidato
         val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
         if (uri != null) {
             if (!Safety.isAllowedStreamUrl(uri.toString())) return null
@@ -209,11 +251,34 @@ class PlaybackService : MediaLibraryService() {
         return station?.let(::playbackItem)
     }
 
-    private fun playbackItem(station: Station): MediaItem {
+    /**
+     * Elemento pronto per il player. Con il risparmio dati attivo usa, se esiste, la stessa radio
+     * a qualità più bassa: id e metadati restano quelli della stazione scelta.
+     */
+    private suspend fun playbackItem(station: Station): MediaItem {
         known[station.uuid] = station
         favorites.lastStation = station
+
+        val saver = settings.dataSaverActive()
+        val source = if (saver && (station.bitrate == 0 || station.bitrate > AppSettings.SAVER_MAX_KBPS)) {
+            try {
+                withTimeoutOrNull(4_000) { RadioBrowserApi.lighterVariant(station, AppSettings.SAVER_MAX_KBPS) }
+            } catch (e: Exception) {
+                null
+            } ?: station
+        } else {
+            station
+        }
+        // Per gli stream HLS a più qualità limita direttamente il bitrate
+        session?.player?.let { p ->
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                .setMaxAudioBitrate(if (saver) AppSettings.SAVER_MAX_KBPS * 1000 else Int.MAX_VALUE)
+                .build()
+        }
+        val uri = Uri.parse(source.streamUrl)
         return mediaItemFor(station).buildUpon()
-            .setMimeType(if (station.isHls) MimeTypes.APPLICATION_M3U8 else null)
+            .setUri(uri)
+            .setMimeType(if (source.isHls) MimeTypes.APPLICATION_M3U8 else null)
             .build()
     }
 
@@ -339,6 +404,7 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         const val EXTRA_HLS = "it.ondaradio.tv.EXTRA_HLS"
+        const val EXTRA_STATION = "it.ondaradio.tv.EXTRA_STATION"
 
         private const val ROOT = "root"
         private const val FAVORITES = "favorites"
@@ -361,7 +427,10 @@ class PlaybackService : MediaLibraryService() {
         /** Elemento da passare al player: l'URI viaggia nei RequestMetadata e viene rivalidato dal servizio. */
         fun mediaItemFor(station: Station): MediaItem {
             val uri = Uri.parse(station.streamUrl)
-            val extras = Bundle().apply { putBoolean(EXTRA_HLS, station.isHls) }
+            val extras = Bundle().apply {
+                putBoolean(EXTRA_HLS, station.isHls)
+                putString(EXTRA_STATION, station.toJson().toString())
+            }
             val metadata = MediaMetadata.Builder()
                 .setArtist(station.name)
                 .setArtworkUri(station.faviconUrl?.let(Uri::parse))

@@ -26,6 +26,34 @@
     <string name="error_catalog">Impossibile raggiungere il catalogo delle radio.\nControlla la connessione e riprova.</string>
     <string name="retry">Riprova</string>
 
+    <!-- Impostazioni e aggiornamenti -->
+    <string name="settings">Impostazioni</string>
+    <string name="settings_title">Impostazioni · versione %1$s</string>
+    <string name="settings_normalize">Volume uniforme: %1$s</string>
+    <string name="settings_data_saver">Risparmio dati: %1$s</string>
+    <string name="settings_check_updates">Controlla aggiornamenti</string>
+    <string name="on">attivo</string>
+    <string name="off">disattivato</string>
+    <string name="close">Chiudi</string>
+    <string name="later">Più tardi</string>
+    <string name="data_saver_title">Risparmio dati</string>
+    <string name="saver_off">disattivato</string>
+    <string name="saver_mobile">solo rete mobile</string>
+    <string name="saver_always">sempre</string>
+    <string name="saver_off_desc">Disattivato: qualità originale (a 128 kbps ≈ 58 MB/ora)</string>
+    <string name="saver_mobile_desc">Solo su rete mobile (consigliato)</string>
+    <string name="saver_always_desc">Sempre: max 64 kbps (≈ 29 MB/ora)</string>
+    <string name="update_title">Onda Radio %1$s</string>
+    <string name="update_message">È disponibile una nuova versione (hai la %1$s).</string>
+    <string name="update_now">Aggiorna</string>
+    <string name="update_downloading">Scarico e verifico l\'aggiornamento…</string>
+    <string name="update_none">Hai già l\'ultima versione</string>
+    <string name="update_check_failed">Impossibile controllare gli aggiornamenti</string>
+    <string name="update_failed">Aggiornamento non riuscito</string>
+    <string name="update_retry">Installa</string>
+    <string name="update_permission_title">Serve un permesso</string>
+    <string name="update_permission_message">Consenti a Onda Radio di installare app, poi premi Installa.\n\nSu Fire TV: Impostazioni → La mia Fire TV → Opzioni sviluppatore → Installa app sconosciute → Onda Radio.</string>
+
     <!-- Telefono -->
     <string name="nav_top">Top</string>
     <string name="sub_favorites_phone">Le tue stazioni, a portata di dito</string>
