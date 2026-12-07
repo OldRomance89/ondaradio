@@ -105,17 +105,21 @@ impl Api {
 
     /// Risparmio dati: la stessa radio (stesso nome e paese) a qualità più bassa, se esiste.
     pub async fn lighter_variant(&self, station: &Station, max_kbps: u32) -> Option<Station> {
-        let mut q = form_urlencoded::Serializer::new(String::new());
-        q.append_pair("name", &station.name).append_pair("nameExact", "true");
-        if !station.country_code.is_empty() {
-            q.append_pair("countrycode", &station.country_code);
-        }
-        q.append_pair("order", "bitrate")
-            .append_pair("reverse", "false")
-            .append_pair("hidebroken", "true")
-            .append_pair("limit", "40");
+        // Query costruita prima dell'await: il Serializer non è Send
+        let query = {
+            let mut q = form_urlencoded::Serializer::new(String::new());
+            q.append_pair("name", &station.name).append_pair("nameExact", "true");
+            if !station.country_code.is_empty() {
+                q.append_pair("countrycode", &station.country_code);
+            }
+            q.append_pair("order", "bitrate")
+                .append_pair("reverse", "false")
+                .append_pair("hidebroken", "true")
+                .append_pair("limit", "40");
+            q.finish()
+        };
         let body = self
-            .request_with_fallback(&format!("/json/stations/search?{}", q.finish()), MAX_RESPONSE_BYTES)
+            .request_with_fallback(&format!("/json/stations/search?{query}"), MAX_RESPONSE_BYTES)
             .await
             .ok()?;
         let json: Value = serde_json::from_slice(&body).ok()?;
