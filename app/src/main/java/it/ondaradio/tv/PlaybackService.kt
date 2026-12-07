@@ -248,7 +248,7 @@ class PlaybackService : MediaLibraryService() {
         } else {
             favorites.lastStation ?: favorites.all().firstOrNull()
         }
-        return station?.let(::playbackItem)
+        return station?.let { playbackItem(it) }
     }
 
     /**
@@ -396,9 +396,9 @@ class PlaybackService : MediaLibraryService() {
                 ?: return Futures.immediateFailedFuture<MediaSession.MediaItemsWithStartPosition>(
                     UnsupportedOperationException("Nessuna stazione recente")
                 )
-            return Futures.immediateFuture(
+            return scope.future {
                 MediaSession.MediaItemsWithStartPosition(listOf(playbackItem(station)), 0, C.TIME_UNSET)
-            )
+            }
         }
     }
 
