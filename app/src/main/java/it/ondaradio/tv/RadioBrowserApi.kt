@@ -18,6 +18,9 @@ object RadioBrowserApi {
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
     private const val MAX_STATIONS = 500
     private const val MIN_SAVER_KBPS = 24
+    private const val MIN_COUNTRY_STATIONS = 5
+    private const val DAY_MS = 24L * 60 * 60 * 1000
+    private val COUNTRY_RE = Regex("^[A-Z]{2}$")
     private val HOST_RE = Regex("^[a-z0-9-]{1,30}\\.api\\.radio-browser\\.info$")
     private val FALLBACK_HOSTS = listOf(
         "de1.api.radio-browser.info",
@@ -28,7 +31,41 @@ object RadioBrowserApi {
     @Volatile
     private var hosts: List<String>? = null
 
-    suspend fun italy(): List<Station> = search(mapOf("countrycode" to "IT"), 150)
+    suspend fun italy(): List<Station> = byCountry("IT")
+
+    suspend fun byCountry(code: String): List<Station> {
+        val cc = code.uppercase(Locale.ROOT)
+        if (!COUNTRY_RE.matches(cc)) return emptyList()
+        return search(mapOf("countrycode" to cc), 150)
+    }
+
+    @Volatile
+    private var countriesCache: Pair<Long, List<Country>>? = null
+
+    /**
+     * Paesi con almeno [MIN_COUNTRY_STATIONS] stazioni funzionanti, dal più ricco al più povero.
+     * L'elenco cambia poco: si scarica al massimo una volta al giorno.
+     */
+    suspend fun countries(): List<Country> = withContext(Dispatchers.IO) {
+        countriesCache?.let { (time, list) ->
+            if (System.currentTimeMillis() - time < DAY_MS) return@withContext list
+        }
+        val arr = JSONArray(
+            requestWithFallback("/json/countries?order=stationcount&reverse=true&hidebroken=true", 512 * 1024)
+        )
+        val seen = HashSet<String>()
+        val out = ArrayList<Country>()
+        for (i in 0 until minOf(arr.length(), 400)) {
+            val o = arr.optJSONObject(i) ?: continue
+            val code = o.optString("iso_3166_1").trim().uppercase(Locale.ROOT)
+            val count = o.optInt("stationcount", 0)
+            if (!COUNTRY_RE.matches(code) || count < MIN_COUNTRY_STATIONS || !seen.add(code)) continue
+            out += Country(code, Country.italianName(code), count)
+        }
+        out.sortByDescending { it.stations }
+        countriesCache = System.currentTimeMillis() to out
+        out
+    }
 
     suspend fun top(): List<Station> = search(emptyMap(), 120)
 

@@ -40,16 +40,20 @@ import java.util.Locale
  */
 class PhoneActivity : ComponentActivity() {
 
-    private enum class Section { FAVORITES, ITALY, TOP, GENRES, SEARCH }
+    private enum class Section { FAVORITES, COUNTRIES, TOP, GENRES, SEARCH }
 
     private lateinit var b: ActivityPhoneBinding
     private lateinit var favorites: FavoritesStore
     private lateinit var stationAdapter: StationAdapter
-    private lateinit var genreAdapter: GenreChipAdapter
+    private lateinit var chipAdapter: ChipAdapter
+    private lateinit var appSettings: AppSettings
+    private lateinit var countryPicker: CountryPicker
     private lateinit var navItems: Map<Section, TextView>
 
     private var section: Section? = null
     private var currentGenre: Genre = Genres.ALL.first()
+    private var currentCountry: Country = Country.ITALY
+    private var countries: List<Country> = emptyList()
     private var lastSearch = ""
     private var loadJob: Job? = null
     private val listCache = HashMap<String, List<Station>>()
@@ -83,17 +87,23 @@ class PhoneActivity : ComponentActivity() {
         favorites = FavoritesStore(this)
         navItems = linkedMapOf(
             Section.FAVORITES to b.navFavorites,
-            Section.ITALY to b.navItaly,
+            Section.COUNTRIES to b.navCountries,
             Section.TOP to b.navTop,
             Section.GENRES to b.navGenres,
             Section.SEARCH to b.navSearch,
         )
 
         stationAdapter = StationAdapter(lifecycleScope, favorites, ::play, ::toggleFavorite)
-        genreAdapter = GenreChipAdapter(Genres.ALL, onFocused = { }, onClick = ::openGenre)
-        b.genreBar.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        b.genreBar.adapter = genreAdapter
-        b.genreBar.itemAnimator = null
+        appSettings = AppSettings(this)
+        currentCountry = Country(appSettings.country, Country.italianName(appSettings.country), 0)
+        countryPicker = CountryPicker(this, television = false) { picked ->
+            openCountry(picked)
+            showCountryChips()
+        }
+        chipAdapter = ChipAdapter(onFocused = { }, onClick = ::onChipClicked)
+        b.chipBar.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        b.chipBar.adapter = chipAdapter
+        b.chipBar.itemAnimator = null
         b.grid.layoutManager = GridLayoutManager(this, spanCount())
         b.grid.adapter = stationAdapter
         b.grid.itemAnimator = null
@@ -133,7 +143,7 @@ class PhoneActivity : ComponentActivity() {
         currentStation = favorites.lastStation
         bindPlayerStation()
         updatePlayerUi()
-        selectSection(if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.ITALY)
+        selectSection(if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.COUNTRIES)
         settingsUi.checkOnStart()
     }
 
@@ -184,18 +194,23 @@ class PhoneActivity : ComponentActivity() {
         section = sec
         navItems.forEach { (s, v) -> v.isSelected = s == sec }
         b.searchRow.isVisible = sec == Section.SEARCH
-        b.genreBar.isVisible = sec == Section.GENRES
+        b.chipBar.isVisible = sec == Section.GENRES || sec == Section.COUNTRIES
         if (sec != Section.SEARCH) hideKeyboard()
 
         when (sec) {
             Section.FAVORITES -> showFavorites()
-            Section.ITALY -> loadStations("italy", R.string.section_italy, getString(R.string.sub_italy)) {
-                RadioBrowserApi.italy()
+            Section.COUNTRIES -> {
+                showCountryChips()
+                openCountry(currentCountry)
+                loadCountries()
             }
             Section.TOP -> loadStations("top", R.string.section_top, getString(R.string.sub_top)) {
                 RadioBrowserApi.top()
             }
-            Section.GENRES -> openGenre(currentGenre)
+            Section.GENRES -> {
+                chipAdapter.submit(Genres.ALL.map { Chip(it.tag, it.label) })
+                openGenre(currentGenre)
+            }
             Section.SEARCH -> if (lastSearch.isEmpty()) {
                 loadJob?.cancel()
                 setHeader(R.string.section_search, getString(R.string.sub_search))
@@ -219,10 +234,62 @@ class PhoneActivity : ComponentActivity() {
         showList(favorites.all(), getString(R.string.empty_favorites_phone))
     }
 
+    private fun onChipClicked(chip: Chip) {
+        when {
+            chip.key == CountryChips.ALL_KEY -> openCountryPicker()
+            section == Section.GENRES -> Genres.ALL.firstOrNull { it.tag == chip.key }?.let(::openGenre)
+            section == Section.COUNTRIES -> (countries.firstOrNull { it.code == chip.key }
+                ?: currentCountry.takeIf { it.code == chip.key })?.let(::openCountry)
+        }
+    }
+
+    private fun openCountry(country: Country) {
+        currentCountry = country
+        appSettings.country = country.code
+        chipAdapter.selectedKey = country.code
+        b.chipBar.smoothScrollToPosition(chipAdapter.positionOf(country.code))
+        loadStations("country:${country.code}", R.string.section_countries, getString(R.string.sub_country, country.name)) {
+            RadioBrowserApi.byCountry(country.code)
+        }
+    }
+
+    private fun showCountryChips() {
+        chipAdapter.submit(CountryChips.build(this, countries, currentCountry))
+        chipAdapter.selectedKey = currentCountry.code
+    }
+
+    private fun loadCountries() {
+        if (countries.isNotEmpty()) return
+        lifecycleScope.launch {
+            val list = try {
+                RadioBrowserApi.countries()
+            } catch (e: Exception) {
+                return@launch
+            }
+            countries = list
+            list.firstOrNull { it.code == currentCountry.code }?.let { currentCountry = it }
+            if (section == Section.COUNTRIES) showCountryChips()
+        }
+    }
+
+    private fun openCountryPicker() {
+        lifecycleScope.launch {
+            val list = countries.ifEmpty {
+                try {
+                    RadioBrowserApi.countries().also { countries = it }
+                } catch (e: Exception) {
+                    showToast(R.string.countries_error)
+                    return@launch
+                }
+            }
+            countryPicker.show(list)
+        }
+    }
+
     private fun openGenre(genre: Genre) {
         currentGenre = genre
-        genreAdapter.selectedTag = genre.tag
-        b.genreBar.smoothScrollToPosition(genreAdapter.positionOf(genre))
+        chipAdapter.selectedKey = genre.tag
+        b.chipBar.smoothScrollToPosition(chipAdapter.positionOf(genre.tag))
         loadStations("genre:${genre.tag}", R.string.section_genres, getString(R.string.sub_genre_detail, genre.label)) {
             RadioBrowserApi.byTag(genre.tag)
         }

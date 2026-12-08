@@ -21,8 +21,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.common.util.concurrent.ListenableFuture
 import it.ondaradio.tv.databinding.ActivityMainBinding
 import kotlinx.coroutines.CancellationException
@@ -33,18 +31,22 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
-    private enum class Section { FAVORITES, ITALY, TOP, GENRES, SEARCH }
+    private enum class Section { FAVORITES, COUNTRIES, TOP, GENRES, SEARCH }
 
     private lateinit var b: ActivityMainBinding
     private lateinit var favorites: FavoritesStore
     private lateinit var stationAdapter: StationAdapter
-    private lateinit var genreAdapter: GenreChipAdapter
+    private lateinit var chipAdapter: ChipAdapter
+    private lateinit var appSettings: AppSettings
+    private lateinit var countryPicker: CountryPicker
     private lateinit var navItems: Map<Section, TextView>
 
-    private var section = Section.ITALY
+    private var section = Section.COUNTRIES
     private var sectionShown = false
     private var currentGenre: Genre = Genres.ALL.first()
-    private var genreSelectJob: Job? = null
+    private var currentCountry: Country = Country.ITALY
+    private var countries: List<Country> = emptyList()
+    private var chipSelectJob: Job? = null
     private var lastSearch = ""
     private var loadJob: Job? = null
     private var focusContentWhenLoaded = false
@@ -75,18 +77,25 @@ class MainActivity : ComponentActivity() {
         favorites = FavoritesStore(this)
         navItems = linkedMapOf(
             Section.FAVORITES to b.navFavorites,
-            Section.ITALY to b.navItaly,
+            Section.COUNTRIES to b.navCountries,
             Section.TOP to b.navTop,
             Section.GENRES to b.navGenres,
             Section.SEARCH to b.navSearch,
         )
 
         stationAdapter = StationAdapter(lifecycleScope, favorites, ::play, ::toggleFavorite)
-        genreAdapter = GenreChipAdapter(Genres.ALL, ::onGenreFocused) { focusFirstItem() }
-        b.genreBar.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        b.genreBar.adapter = genreAdapter
-        b.genreBar.itemAnimator = null
-        b.grid.layoutManager = GridLayoutManager(this, 4)
+        appSettings = AppSettings(this)
+        currentCountry = Country(appSettings.country, Country.italianName(appSettings.country), 0)
+        countryPicker = CountryPicker(this, television = true) { picked ->
+            openCountry(picked)
+            showCountryChips()
+            focusFirstItem()
+        }
+        chipAdapter = ChipAdapter(::onChipFocused, ::onChipClicked)
+        b.chipBar.layoutManager = TvRowLayoutManager(this)
+        b.chipBar.adapter = chipAdapter
+        b.chipBar.itemAnimator = null
+        b.grid.layoutManager = TvGridLayoutManager(this, 4)
         b.grid.itemAnimator = null
         b.grid.setHasFixedSize(true)
 
@@ -102,7 +111,7 @@ class MainActivity : ComponentActivity() {
         bindPlayerStation()
         updatePlayerUi()
 
-        val start = if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.ITALY
+        val start = if (favorites.all().isNotEmpty()) Section.FAVORITES else Section.COUNTRIES
         selectSection(start)
         navItems[start]?.requestFocus()
         settingsUi.checkOnStart()
@@ -158,8 +167,8 @@ class MainActivity : ComponentActivity() {
                 if (sec == Section.SEARCH) {
                     b.searchInput.requestFocus()
                     showKeyboard()
-                } else if (sec == Section.GENRES) {
-                    focusSelectedGenre()
+                } else if (sec == Section.GENRES || sec == Section.COUNTRIES) {
+                    focusSelectedChip()
                 } else {
                     focusFirstItem()
                 }
@@ -169,10 +178,10 @@ class MainActivity : ComponentActivity() {
         // Spostandosi nel menu a sinistra la sezione cambia subito. Se invece si arriva nel menu
         // dalla griglia, il focus torna sulla voce della sezione corrente (non su quella più vicina).
         b.root.viewTreeObserver.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
-            // Stessa regola per la barra dei generi: entrando dall'esterno si torna sul genere scelto,
-            // così salire dalla griglia non cambia genere per sbaglio.
-            if (isInside(newFocus, b.genreBar) && !isInside(oldFocus, b.genreBar)) {
-                val selected = b.genreBar.layoutManager?.findViewByPosition(genreAdapter.positionOf(currentGenre))
+            // Stessa regola per la barra di generi/paesi: entrando dall'esterno si torna sulla voce scelta,
+            // così salire dalla griglia non la cambia per sbaglio.
+            if (isInside(newFocus, b.chipBar) && !isInside(oldFocus, b.chipBar)) {
+                val selected = b.chipBar.layoutManager?.findViewByPosition(chipAdapter.positionOf(selectedChipKey()))
                 if (selected != null && selected !== newFocus) selected.requestFocus()
                 return@addOnGlobalFocusChangeListener
             }
@@ -206,10 +215,10 @@ class MainActivity : ComponentActivity() {
         if (sec == section && sectionShown) return
         section = sec
         sectionShown = true
-        if (sec != Section.GENRES) genreSelectJob?.cancel()
+        chipSelectJob?.cancel()
         navItems.forEach { (s, v) -> v.isSelected = s == sec }
         b.searchInput.isVisible = sec == Section.SEARCH
-        b.genreBar.isVisible = sec == Section.GENRES
+        b.chipBar.isVisible = sec == Section.GENRES || sec == Section.COUNTRIES
         showSection()
     }
 
@@ -222,13 +231,18 @@ class MainActivity : ComponentActivity() {
     private fun showSection() {
         when (section) {
             Section.FAVORITES -> showFavorites()
-            Section.ITALY -> loadStations(
-                "italy", getString(R.string.section_italy), getString(R.string.sub_italy)
-            ) { RadioBrowserApi.italy() }
+            Section.COUNTRIES -> {
+                showCountryChips()
+                openCountry(currentCountry)
+                loadCountries()
+            }
             Section.TOP -> loadStations(
                 "top", getString(R.string.section_top), getString(R.string.sub_top)
             ) { RadioBrowserApi.top() }
-            Section.GENRES -> openGenre(currentGenre)
+            Section.GENRES -> {
+                chipAdapter.submit(Genres.ALL.map { Chip(it.tag, it.label) })
+                openGenre(currentGenre)
+            }
             Section.SEARCH -> {
                 if (lastSearch.isEmpty()) {
                     loadJob?.cancel()
@@ -250,19 +264,43 @@ class MainActivity : ComponentActivity() {
         showList(favorites.all(), getString(R.string.empty_favorites))
     }
 
-    /** Spostandosi sulla barra dei generi le stazioni cambiano dopo una breve pausa (niente richieste a raffica). */
-    private fun onGenreFocused(genre: Genre) {
-        genreSelectJob?.cancel()
-        if (genre == currentGenre) return
-        genreSelectJob = lifecycleScope.launch {
+    // ---------------------------------------------------------------- barra generi / paesi
+
+    private fun selectedChipKey(): String =
+        if (section == Section.GENRES) currentGenre.tag else currentCountry.code
+
+    /** Spostandosi sulla barra le stazioni cambiano dopo una breve pausa (niente richieste a raffica). */
+    private fun onChipFocused(chip: Chip) {
+        chipSelectJob?.cancel()
+        if (chip.key == CountryChips.ALL_KEY || chip.key == selectedChipKey()) return
+        chipSelectJob = lifecycleScope.launch {
             delay(300)
-            openGenre(genre)
+            openChip(chip)
+        }
+    }
+
+    private fun onChipClicked(chip: Chip) {
+        chipSelectJob?.cancel()
+        if (chip.key == CountryChips.ALL_KEY) {
+            openCountryPicker()
+            return
+        }
+        if (chip.key != selectedChipKey()) openChip(chip)
+        focusFirstItem()
+    }
+
+    private fun openChip(chip: Chip) {
+        when (section) {
+            Section.GENRES -> Genres.ALL.firstOrNull { it.tag == chip.key }?.let(::openGenre)
+            Section.COUNTRIES -> (countries.firstOrNull { it.code == chip.key }
+                ?: currentCountry.takeIf { it.code == chip.key })?.let(::openCountry)
+            else -> Unit
         }
     }
 
     private fun openGenre(genre: Genre) {
         currentGenre = genre
-        genreAdapter.selectedTag = genre.tag
+        chipAdapter.selectedKey = genre.tag
         loadStations(
             "genre:${genre.tag}",
             getString(R.string.section_genres),
@@ -270,10 +308,55 @@ class MainActivity : ComponentActivity() {
         ) { RadioBrowserApi.byTag(genre.tag) }
     }
 
-    private fun focusSelectedGenre() {
-        val pos = genreAdapter.positionOf(currentGenre)
-        b.genreBar.scrollToPosition(pos)
-        b.genreBar.post { b.genreBar.layoutManager?.findViewByPosition(pos)?.requestFocus() }
+    private fun openCountry(country: Country) {
+        currentCountry = country
+        appSettings.country = country.code
+        chipAdapter.selectedKey = country.code
+        loadStations(
+            "country:${country.code}",
+            getString(R.string.section_countries),
+            getString(R.string.sub_country, country.name),
+        ) { RadioBrowserApi.byCountry(country.code) }
+    }
+
+    private fun showCountryChips() {
+        chipAdapter.submit(CountryChips.build(this, countries, currentCountry))
+        chipAdapter.selectedKey = currentCountry.code
+    }
+
+    /** Scarica l'elenco dei paesi (una volta al giorno) e aggiorna la barra se non la si sta usando. */
+    private fun loadCountries() {
+        if (countries.isNotEmpty()) return
+        lifecycleScope.launch {
+            val list = try {
+                RadioBrowserApi.countries()
+            } catch (e: Exception) {
+                return@launch
+            }
+            countries = list
+            list.firstOrNull { it.code == currentCountry.code }?.let { currentCountry = it }
+            if (section == Section.COUNTRIES && !b.chipBar.hasFocus()) showCountryChips()
+        }
+    }
+
+    private fun openCountryPicker() {
+        lifecycleScope.launch {
+            val list = countries.ifEmpty {
+                try {
+                    RadioBrowserApi.countries().also { countries = it }
+                } catch (e: Exception) {
+                    showToast(R.string.countries_error)
+                    return@launch
+                }
+            }
+            countryPicker.show(list)
+        }
+    }
+
+    private fun focusSelectedChip() {
+        val pos = chipAdapter.positionOf(selectedChipKey())
+        b.chipBar.scrollToPosition(pos)
+        b.chipBar.post { b.chipBar.layoutManager?.findViewByPosition(pos)?.requestFocus() }
     }
 
     // ---------------------------------------------------------------- caricamento
@@ -517,8 +600,8 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
-                    section == Section.GENRES && !isInRail(currentFocus) &&
-                        !isInside(currentFocus, b.genreBar) -> focusSelectedGenre()
+                    (section == Section.GENRES || section == Section.COUNTRIES) && !isInRail(currentFocus) &&
+                        !isInside(currentFocus, b.chipBar) -> focusSelectedChip()
                     !isInRail(currentFocus) -> navItems[section]?.requestFocus()
                     else -> {
                         val now = SystemClock.elapsedRealtime()

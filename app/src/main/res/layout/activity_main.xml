@@ -56,10 +56,10 @@
                 android:text="@string/section_favorites" />
 
             <TextView
-                android:id="@+id/navItaly"
+                android:id="@+id/navCountries"
                 style="@style/NavItem"
-                android:drawableStart="@drawable/ic_place"
-                android:text="@string/section_italy" />
+                android:drawableStart="@drawable/ic_public"
+                android:text="@string/section_countries" />
 
             <TextView
                 android:id="@+id/navTop"
@@ -157,7 +157,7 @@
                 android:visibility="gone" />
 
             <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/genreBar"
+                android:id="@+id/chipBar"
                 android:layout_width="match_parent"
                 android:layout_height="64dp"
                 android:layout_marginTop="12dp"

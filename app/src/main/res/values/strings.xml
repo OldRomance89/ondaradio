@@ -54,6 +54,17 @@
     <string name="update_permission_title">Serve un permesso</string>
     <string name="update_permission_message">Consenti a Onda Radio di installare app, poi premi Installa.\n\nSu Fire TV: Impostazioni → La mia Fire TV → Opzioni sviluppatore → Installa app sconosciute → Onda Radio.</string>
 
+    <!-- Paesi -->
+    <string name="section_countries">Paesi</string>
+    <string name="sub_country">Le più ascoltate · %1$s</string>
+    <string name="all_countries">🌍  Tutti i paesi…</string>
+    <string name="choose_letter">Scegli la lettera</string>
+    <string name="choose_country">Scegli un paese</string>
+    <string name="search_country_hint">Cerca un paese</string>
+    <string name="country_item">%1$s  %2$s  (%3$d)</string>
+    <string name="letter_item">%1$s  ·  %2$d paesi</string>
+    <string name="countries_error">Impossibile caricare l\'elenco dei paesi</string>
+
     <!-- Telefono -->
     <string name="nav_top">Top</string>
     <string name="sub_favorites_phone">Le tue stazioni, a portata di dito</string>

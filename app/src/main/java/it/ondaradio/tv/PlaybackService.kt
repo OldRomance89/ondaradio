@@ -200,11 +200,22 @@ class PlaybackService : MediaLibraryService() {
             folder(ITALY, getString(R.string.section_italy)),
             folder(TOP, getString(R.string.section_top)),
             folder(GENRES, getString(R.string.section_genres)),
+            folder(COUNTRIES, getString(R.string.section_countries)),
         )
         parentId == FAVORITES -> favorites.all().map(::listed)
         parentId == ITALY -> RadioBrowserApi.italy().take(MAX_ITEMS).map(::listed)
         parentId == TOP -> RadioBrowserApi.top().take(MAX_ITEMS).map(::listed)
         parentId == GENRES -> Genres.ALL.map { folder(GENRE_PREFIX + it.tag, it.label) }
+        parentId == COUNTRIES -> {
+            val list = RadioBrowserApi.countries()
+            val italy = list.firstOrNull { it.code == "IT" } ?: Country.ITALY
+            (listOf(italy) + list.filter { it.code != "IT" }.take(29))
+                .map { folder(COUNTRY_PREFIX + it.code, "${it.flag}  ${it.name}") }
+        }
+        parentId.startsWith(COUNTRY_PREFIX) -> {
+            val code = parentId.removePrefix(COUNTRY_PREFIX)
+            if (Regex("^[A-Z]{2}$").matches(code)) RadioBrowserApi.byCountry(code).take(MAX_ITEMS).map(::listed) else null
+        }
         parentId.startsWith(GENRE_PREFIX) -> Genres.ALL
             .firstOrNull { GENRE_PREFIX + it.tag == parentId }
             ?.let { genre -> RadioBrowserApi.byTag(genre.tag).take(MAX_ITEMS).map(::listed) }
@@ -412,6 +423,8 @@ class PlaybackService : MediaLibraryService() {
         private const val TOP = "top"
         private const val GENRES = "genres"
         private const val GENRE_PREFIX = "genre:"
+        private const val COUNTRIES = "countries"
+        private const val COUNTRY_PREFIX = "country:"
         private const val MAX_ITEMS = 100
 
         /** Controller di sistema fidati, oltre a quelli riconosciuti direttamente da Media3. */

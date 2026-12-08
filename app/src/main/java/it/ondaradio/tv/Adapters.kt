@@ -138,37 +138,78 @@ class StationAdapter(
     }
 }
 
-/** Barra orizzontale dei generi: il genere scelto resta evidenziato. */
-class GenreChipAdapter(
-    private val genres: List<Genre>,
-    private val onFocused: (Genre) -> Unit,
-    private val onClick: (Genre) -> Unit,
-) : RecyclerView.Adapter<GenreChipAdapter.Holder>() {
+/** Elemento di una barra orizzontale (genere, paese, "Tutti i paesi…"). */
+data class Chip(val key: String, val label: String)
+
+/**
+ * Barra orizzontale di generi o paesi. L'elemento scelto resta evidenziato; il cambio di selezione
+ * aggiorna solo l'aspetto delle chip visibili (niente nuovo disegno: il focus del telecomando non salta).
+ */
+class ChipAdapter(
+    private val onFocused: (Chip) -> Unit,
+    private val onClick: (Chip) -> Unit,
+) : RecyclerView.Adapter<ChipAdapter.Holder>() {
 
     class Holder(val b: ItemGenreChipBinding) : RecyclerView.ViewHolder(b.root)
 
-    var selectedTag: String? = null
+    private var items: List<Chip> = emptyList()
+    private var recycler: RecyclerView? = null
+
+    var selectedKey: String? = null
         set(value) {
-            if (field == value) return
-            val old = field
             field = value
-            genres.indexOfFirst { it.tag == old }.takeIf { it >= 0 }?.let(::notifyItemChanged)
-            genres.indexOfFirst { it.tag == value }.takeIf { it >= 0 }?.let(::notifyItemChanged)
+            val rv = recycler ?: return
+            for (i in 0 until rv.childCount) {
+                val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? Holder ?: continue
+                val pos = holder.bindingAdapterPosition
+                if (pos in items.indices) holder.b.root.isSelected = items[pos].key == value
+            }
         }
 
-    fun positionOf(genre: Genre): Int = genres.indexOf(genre).coerceAtLeast(0)
+    fun submit(list: List<Chip>) {
+        items = list
+        notifyDataSetChanged()
+    }
 
-    override fun getItemCount(): Int = genres.size
+    fun positionOf(key: String?): Int = items.indexOfFirst { it.key == key }.coerceAtLeast(0)
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        recycler = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        recycler = null
+    }
+
+    override fun getItemCount(): Int = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
         Holder(ItemGenreChipBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        val genre = genres[position]
-        val chip = holder.b.root
-        chip.text = genre.label
-        chip.isSelected = genre.tag == selectedTag
-        chip.setOnClickListener { onClick(genre) }
-        chip.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onFocused(genre) }
+        val chip = items[position]
+        val view = holder.b.root
+        view.text = chip.label
+        view.isSelected = chip.key == selectedKey
+        view.setOnClickListener { onClick(chip) }
+        view.setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onFocused(chip) }
+    }
+}
+
+/** Un paese del catalogo, con nome in italiano e bandiera (emoji). */
+data class Country(val code: String, val name: String, val stations: Int) {
+    val flag: String
+        get() = code.uppercase(Locale.ROOT).map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")
+
+    val chipLabel: String get() = "$flag  $name"
+
+    companion object {
+        val ITALY = Country("IT", italianName("IT"), 0)
+
+        fun italianName(code: String): String =
+            Locale("", code).getDisplayCountry(Locale.ITALIAN)
+                .takeIf { it.isNotBlank() && it != code }
+                ?.replaceFirstChar { it.titlecase(Locale.ITALIAN) }
+                ?: code
     }
 }
