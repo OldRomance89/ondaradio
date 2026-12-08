@@ -39,6 +39,12 @@ async fn search_stations(
     api.search(query).await
 }
 
+/// Paesi del catalogo (codice + numero di stazioni).
+#[tauri::command]
+async fn list_countries(api: State<'_, api::Api>) -> Result<Vec<api::Country>, String> {
+    api.countries().await
+}
+
 #[tauri::command]
 async fn register_click(api: State<'_, api::Api>, uuid: String) -> Result<(), String> {
     api.register_click(&uuid).await;
@@ -122,6 +128,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             search_stations,
             register_click,
+            list_countries,
             lighter_variant,
             load_state,
             save_state,

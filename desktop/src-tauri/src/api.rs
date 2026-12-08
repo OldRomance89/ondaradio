@@ -18,6 +18,7 @@ const FALLBACK_HOSTS: [&str; 3] = [
 /// Le sole ricerche che l'interfaccia può chiedere.
 pub enum Query {
     Italy,
+    Country(String),
     Top,
     Tag(String),
     Name(String),
@@ -27,6 +28,10 @@ impl Query {
     pub fn parse(kind: &str, value: Option<&str>) -> Result<Query, String> {
         match kind {
             "italy" => Ok(Query::Italy),
+            "country" => {
+                let code = value.unwrap_or("").trim().to_ascii_uppercase();
+                if safety::is_country_code(&code) { Ok(Query::Country(code)) } else { Err("Paese non valido".into()) }
+            }
             "top" => Ok(Query::Top),
             "tag" => {
                 let tag = value.unwrap_or("").trim().to_lowercase();
@@ -50,6 +55,10 @@ impl Query {
                 q.append_pair("countrycode", "IT");
                 "150"
             }
+            Query::Country(code) => {
+                q.append_pair("countrycode", code);
+                "150"
+            }
             Query::Top => "120",
             Query::Tag(t) => {
                 q.append_pair("tag", t);
@@ -71,6 +80,15 @@ impl Query {
 pub struct Api {
     client: Client,
     hosts: Mutex<Option<Vec<String>>>,
+    countries: Mutex<Option<(std::time::Instant, Vec<Country>)>>,
+}
+
+/// Paese del catalogo (il nome in italiano lo calcola l'interfaccia dal codice).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Country {
+    pub code: String,
+    pub stations: u32,
 }
 
 impl Api {
@@ -83,7 +101,7 @@ impl Api {
             .redirect(redirect::Policy::limited(5))
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Api { client, hosts: Mutex::new(None) })
+        Ok(Api { client, hosts: Mutex::new(None), countries: Mutex::new(None) })
     }
 
     pub async fn search(&self, query: Query) -> Result<Vec<Station>, String> {
@@ -101,6 +119,24 @@ impl Api {
             }
         }
         Ok(out)
+    }
+
+    /// Paesi con almeno 5 stazioni funzionanti, dal più ricco. Al massimo un download al giorno.
+    pub async fn countries(&self) -> Result<Vec<Country>, String> {
+        if let Some((time, list)) = self.countries.lock().ok().and_then(|c| c.clone()) {
+            if time.elapsed() < Duration::from_secs(24 * 3600) {
+                return Ok(list);
+            }
+        }
+        let body = self
+            .request_with_fallback("/json/countries?order=stationcount&reverse=true&hidebroken=true", 512 * 1024)
+            .await?;
+        let json: Value = serde_json::from_slice(&body).map_err(|_| "Risposta del catalogo non valida".to_string())?;
+        let list = parse_countries(&json);
+        if let Ok(mut c) = self.countries.lock() {
+            *c = Some((std::time::Instant::now(), list.clone()));
+        }
+        Ok(list)
     }
 
     /// Risparmio dati: la stessa radio (stesso nome e paese) a qualità più bassa, se esiste.
@@ -189,6 +225,25 @@ impl Api {
     }
 }
 
+fn parse_countries(json: &Value) -> Vec<Country> {
+    let mut seen = HashSet::new();
+    let mut out: Vec<Country> = json
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or(&[])
+        .iter()
+        .take(400)
+        .filter_map(|c| {
+            let code = c.get("iso_3166_1")?.as_str()?.trim().to_ascii_uppercase();
+            let stations = c.get("stationcount")?.as_u64()?.min(1_000_000) as u32;
+            (safety::is_country_code(&code) && stations >= 5).then_some(Country { code, stations })
+        })
+        .filter(|c| seen.insert(c.code.clone()))
+        .collect();
+    out.sort_by(|a, b| b.stations.cmp(&a.stations));
+    out
+}
+
 fn is_allowed_host(name: &str) -> bool {
     match name.strip_suffix(".api.radio-browser.info") {
         Some(prefix) => {
@@ -237,6 +292,22 @@ mod tests {
         assert!(!is_allowed_host("evil.com"));
         assert!(!is_allowed_host("x.api.radio-browser.info.evil.com"));
         assert!(!is_allowed_host(".api.radio-browser.info"));
+    }
+
+    #[test]
+    fn countries_parsing() {
+        let json = serde_json::json!([
+            {"name": "Italy", "iso_3166_1": "IT", "stationcount": 1500},
+            {"name": "Germany", "iso_3166_1": "DE", "stationcount": 4000},
+            {"name": "Tiny", "iso_3166_1": "TT", "stationcount": 2},
+            {"name": "Bad", "iso_3166_1": "<script>", "stationcount": 99},
+            {"name": "Dup", "iso_3166_1": "it", "stationcount": 10}
+        ]);
+        let list = parse_countries(&json);
+        let codes: Vec<&str> = list.iter().map(|c| c.code.as_str()).collect();
+        assert_eq!(codes, vec!["DE", "IT"]);
+        assert!(Query::parse("country", Some("de")).is_ok());
+        assert!(Query::parse("country", Some("DEU")).is_err());
     }
 
     #[test]

@@ -10,7 +10,7 @@ senza account, pubblicità o tracciamento.
 
 | | |
 |---|---|
-| **Sezioni** | Preferiti, Italia, Più ascoltate, Generi, Cerca |
+| **Sezioni** | Preferiti, Paesi (Italia e tutto il mondo), Più ascoltate, Generi, Cerca |
 | **Player** | Titolo del brano in onda, play/pausa, preferiti a portata di tasto |
 | **Volume uniforme** | Stesso volume percepito su tutte le radio |
 | **Risparmio dati** | Usa la stessa radio a qualità ridotta (max 64 kbps) quando esiste |
@@ -48,7 +48,7 @@ Scarica l'APK dal browser del telefono, aprilo e consenti l'installazione quando
 
 ### Android Auto
 
-L'app compare nell'auto con Preferiti, Italia, Più ascoltate e Generi; funzionano comandi al volante e voce
+L'app compare nell'auto con Preferiti, Paesi, Più ascoltate e Generi; funzionano comandi al volante e voce
 ("Ok Google, metti Radio Deejay su Onda Radio").
 
 Android Auto mostra solo app del Play Store, quindi una volta va attivata l'opzione **Origini sconosciute**:

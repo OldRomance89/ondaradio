@@ -26,9 +26,16 @@ pub struct AppState {
     /// Risparmio dati: stream a qualità ridotta (max 64 kbps) quando disponibili
     #[serde(default)]
     pub data_saver: bool,
+    /// Paese scelto nella sezione Paesi (codice ISO)
+    #[serde(default = "default_country")]
+    pub country: String,
     /// Ultimo controllo aggiornamenti (secondi Unix)
     #[serde(default)]
     pub last_update_check: u64,
+}
+
+fn default_country() -> String {
+    "IT".into()
 }
 
 fn default_true() -> bool {
@@ -47,6 +54,7 @@ impl Default for AppState {
             volume: default_volume(),
             normalize: true,
             data_saver: false,
+            country: default_country(),
             last_update_check: 0,
         }
     }
@@ -70,6 +78,7 @@ impl AppState {
             volume,
             normalize: self.normalize,
             data_saver: self.data_saver,
+            country: if crate::safety::is_country_code(&self.country) { self.country } else { default_country() },
             last_update_check: self.last_update_check,
         }
     }

@@ -19,7 +19,7 @@ const GENRES = [
 
 const SECTIONS = {
   favorites: { title: 'Preferiti', subtitle: 'Le tue stazioni, sempre a portata di clic' },
-  italy: { title: 'Italia', subtitle: 'Le radio italiane più ascoltate' },
+  countries: { title: 'Paesi', subtitle: '' },
   top: { title: 'Più ascoltate', subtitle: 'Le stazioni più ascoltate nel mondo' },
   genres: { title: 'Generi', subtitle: '' },
   search: { title: 'Cerca', subtitle: 'Cerca una stazione per nome' },
@@ -39,7 +39,7 @@ const COLORS = ['#5b6cff', '#00a389', '#e0567a', '#f2a33a', '#7b61ff', '#2e9cdb'
 const $ = (id) => document.getElementById(id);
 const el = {
   title: $('title'), subtitle: $('subtitle'),
-  searchForm: $('searchForm'), searchInput: $('searchInput'), genreBar: $('genreBar'),
+  searchForm: $('searchForm'), searchInput: $('searchInput'), chipBar: $('chipBar'),
   grid: $('grid'), loading: $('loading'), message: $('message'), messageText: $('messageText'), retry: $('retry'),
   playerImg: $('playerImg'), playerInitials: $('playerInitials'), playerName: $('playerName'),
   playerStatus: $('playerStatus'), liveDot: $('liveDot'),
@@ -48,7 +48,9 @@ const el = {
 };
 
 const state = {
-  section: 'italy',
+  section: 'countries',
+  country: 'IT',
+  countries: [],      // [{code, stations}] dal catalogo
   genre: GENRES[0],
   lastSearch: '',
   favorites: [],
@@ -166,6 +168,7 @@ function saveState() {
         volume: state.volume,
         normalize: state.normalize,
         dataSaver: state.dataSaver,
+        country: state.country,
         lastUpdateCheck: state.lastUpdateCheck,
       },
     }).catch(() => toast('Impossibile salvare i preferiti'));
@@ -194,14 +197,21 @@ function selectSection(section) {
   state.section = section;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.section === section));
   el.searchForm.classList.toggle('hidden', section !== 'search');
-  el.genreBar.classList.toggle('hidden', section !== 'genres');
+  el.chipBar.classList.toggle('hidden', section !== 'genres' && section !== 'countries');
   setHeader(SECTIONS[section].title, SECTIONS[section].subtitle);
 
   switch (section) {
     case 'favorites': showFavorites(); break;
-    case 'italy': load('italy', 'italy'); break;
+    case 'countries':
+      renderCountryChips();
+      openCountry(state.country);
+      loadCountries();
+      break;
     case 'top': load('top', 'top'); break;
-    case 'genres': openGenre(state.genre); break;
+    case 'genres':
+      renderChips(GENRES.map((g) => ({ key: g[1], label: g[0] })), state.genre[1], (key) => openGenre(GENRES.find((g) => g[1] === key)));
+      openGenre(state.genre);
+      break;
     case 'search':
       if (state.lastSearch) {
         runSearch(state.lastSearch);
@@ -229,26 +239,126 @@ function showFavorites() {
   }
 }
 
-function buildGenreBar() {
-  GENRES.forEach((g) => {
+// ------------------------------------------------------------------ barra generi / paesi
+
+/** Disegna la barra: ogni chip ha una chiave, un'etichetta e (paesi) il codice del paese. */
+function renderChips(chips, selectedKey, onPick) {
+  const frag = document.createDocumentFragment();
+  for (const chip of chips) {
     const b = document.createElement('button');
     b.className = 'chip';
-    b.textContent = g[0];
+    b.dataset.key = chip.key;
     b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => openGenre(g));
-    el.genreBar.appendChild(b);
-  });
+    if (chip.code) {
+      const cc = document.createElement('span');
+      cc.className = 'cc';
+      cc.textContent = chip.code;
+      b.appendChild(cc);
+    }
+    b.appendChild(document.createTextNode(chip.label));
+    b.addEventListener('click', () => onPick(chip.key));
+    frag.appendChild(b);
+  }
+  el.chipBar.replaceChildren(frag);
+  markChip(selectedKey);
+}
+
+function markChip(key) {
+  for (const c of el.chipBar.children) {
+    const active = c.dataset.key === key;
+    c.classList.toggle('active', active);
+    c.setAttribute('aria-selected', String(active));
+  }
 }
 
 function openGenre(g) {
   state.genre = g;
-  [...el.genreBar.children].forEach((c, i) => {
-    const active = GENRES[i] === g;
-    c.classList.toggle('active', active);
-    c.setAttribute('aria-selected', String(active));
-  });
+  markChip(g[1]);
   setHeader('Generi', `Le più ascoltate · ${g[0]}`);
   load(`genre:${g[1]}`, 'tag', g[1]);
+}
+
+/** Nome del paese in italiano dal codice ISO (es. DE -> Germania). */
+function countryName(code) {
+  try { if (regionNames) return regionNames.of(code) || code; } catch (_) { /* */ }
+  return code;
+}
+
+const ALL_COUNTRIES = '__all__';
+
+/** Italia, l'eventuale paese scelto, i 14 paesi con più stazioni, poi "Tutti i paesi…". */
+function renderCountryChips() {
+  const top = state.countries.filter((c) => c.code !== 'IT').slice(0, 14).map((c) => c.code);
+  const codes = ['IT'];
+  if (state.country !== 'IT' && !top.includes(state.country)) codes.push(state.country);
+  codes.push(...top);
+  const chips = codes.map((code) => ({ key: code, code, label: countryName(code) }));
+  chips.push({ key: ALL_COUNTRIES, label: 'Tutti i paesi…' });
+  renderChips(chips, state.country, (key) => {
+    if (key === ALL_COUNTRIES) openCountryPanel(); else openCountry(key);
+  });
+}
+
+function openCountry(code) {
+  if (!/^[A-Z]{2}$/.test(code)) code = 'IT';
+  if (state.country !== code) { state.country = code; saveState(); }
+  markChip(code);
+  setHeader('Paesi', `Le più ascoltate · ${countryName(code)}`);
+  load(`country:${code}`, 'country', code);
+}
+
+async function loadCountries() {
+  if (state.countries.length) return;
+  try {
+    state.countries = await invoke('list_countries');
+    if (state.section === 'countries') renderCountryChips();
+  } catch (_) { /* la barra resta con l'Italia */ }
+}
+
+/** Finestra con tutti i paesi e ricerca mentre scrivi. */
+async function openCountryPanel() {
+  await loadCountries();
+  if (!state.countries.length) { toast('Impossibile caricare l\'elenco dei paesi'); return; }
+  const collator = new Intl.Collator('it');
+  const all = state.countries
+    .map((c) => ({ ...c, name: countryName(c.code) }))
+    .sort((a, b) => collator.compare(a.name, b.name));
+  const norm = (t) => t.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+  const panel = $('countryPanel');
+  const input = $('countrySearch');
+  const list = $('countryList');
+  const draw = () => {
+    const q = norm(input.value.trim().slice(0, 40));
+    const frag = document.createDocumentFragment();
+    for (const c of all) {
+      if (q && !norm(c.name).includes(q)) continue;
+      const b = document.createElement('button');
+      b.className = 'country-row';
+      const cc = document.createElement('span');
+      cc.className = 'cc';
+      cc.textContent = c.code;
+      const name = document.createElement('span');
+      name.className = 'country-name';
+      name.textContent = c.name;
+      const n = document.createElement('span');
+      n.className = 'country-count';
+      n.textContent = `${c.stations.toLocaleString('it-IT')} radio`;
+      b.append(cc, name, n);
+      b.addEventListener('click', () => {
+        panel.classList.add('hidden');
+        state.country = c.code;
+        renderCountryChips();
+        openCountry(c.code);
+      });
+      frag.appendChild(b);
+    }
+    list.replaceChildren(frag);
+  };
+  input.value = '';
+  input.oninput = draw;
+  draw();
+  panel.classList.remove('hidden');
+  input.focus();
 }
 
 function runSearch(query) {
@@ -667,7 +777,11 @@ function setupSettings() {
   $('settingsBtn').addEventListener('click', open);
   $('closeSettings').addEventListener('click', close);
   panel.addEventListener('click', (e) => { if (e.target === panel) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { close(); $('countryPanel').classList.add('hidden'); }
+  });
+  $('countryPanel').addEventListener('click', (e) => { if (e.target === $('countryPanel')) $('countryPanel').classList.add('hidden'); });
+  $('closeCountries').addEventListener('click', () => $('countryPanel').classList.add('hidden'));
 
   optNormalize.addEventListener('change', () => {
     state.normalize = optNormalize.checked;
@@ -717,7 +831,6 @@ async function installUpdate() {
 // ------------------------------------------------------------------ avvio
 
 async function start() {
-  buildGenreBar();
   setupEvents();
   try {
     const saved = await invoke('load_state');
@@ -726,6 +839,7 @@ async function start() {
     state.volume = typeof saved.volume === 'number' ? saved.volume : 0.8;
     state.normalize = saved.normalize !== false;
     state.dataSaver = saved.dataSaver === true;
+    if (typeof saved.country === 'string' && /^[A-Z]{2}$/.test(saved.country)) state.country = saved.country;
     state.lastUpdateCheck = Number(saved.lastUpdateCheck) || 0;
   } catch (_) { /* primo avvio */ }
   leveler.setEnabled(state.normalize);
@@ -733,7 +847,7 @@ async function start() {
   applyVolume();
   bindPlayer();
   setStatus('idle');
-  selectSection(state.favorites.length ? 'favorites' : 'italy');
+  selectSection(state.favorites.length ? 'favorites' : 'countries');
   // Al massimo un controllo al giorno, in silenzio se non c'è nulla di nuovo
   if (Date.now() / 1000 - state.lastUpdateCheck > 86400) checkUpdate(true);
 }
