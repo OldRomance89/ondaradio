@@ -34,4 +34,5 @@ Avviso SmartScreen
 
 Privacy
   Nessun tracker e nessuna pubblicità. L'app si collega solo al catalogo
-  radio-browser.info (HTTPS), alle radio che ascolti e ai siti dei loro loghi.
+  radio-browser.info (HTTPS), alle radio che ascolti, ai siti dei loro loghi e
+  a GitHub (una volta al giorno, per controllare gli aggiornamenti).

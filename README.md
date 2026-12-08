@@ -1,204 +1,99 @@
-# Onda Radio per Fire TV e telefono Android
+# Onda Radio
 
-Web radio per Fire TV, pensata per il telecomando: decine di migliaia di stazioni dal catalogo gratuito
-[Radio Browser](https://www.radio-browser.info), preferiti, ricerca, generi e titolo del brano in onda.
+Web radio per **Fire TV**, **telefono e tablet Android** (con **Android Auto**) e **Windows**.
+Decine di migliaia di stazioni dal catalogo gratuito [Radio Browser](https://www.radio-browser.info),
+senza account, pubblicità o tracciamento.
+
+**[⬇ Scarica l'ultima versione](https://github.com/OldRomance89/ondaradio/releases/latest)**
 
 ## Funzioni
 
-| Sezione | Cosa mostra |
+| | |
 |---|---|
-| Preferiti | Le tue stazioni salvate (si apre qui se ne hai) |
-| Italia | Le radio italiane più ascoltate |
-| Più ascoltate | Le stazioni più ascoltate nel mondo |
-| Generi | Barra dei generi (Pop, Rock, Jazz, Bossa Nova, Classica…) con le stazioni sotto, già caricate |
-| Cerca | Ricerca per nome |
+| **Sezioni** | Preferiti, Italia, Più ascoltate, Generi, Cerca |
+| **Player** | Titolo del brano in onda, play/pausa, preferiti a portata di tasto |
+| **Volume uniforme** | Stesso volume percepito su tutte le radio |
+| **Risparmio dati** | Usa la stessa radio a qualità ridotta (max 64 kbps) quando esiste |
+| **Aggiornamenti** | L'app avvisa quando esce una nuova versione e si aggiorna senza perdere i preferiti |
 
-**Telecomando**
+## Installazione
 
-- **OK** su una stazione: avvia la riproduzione
-- **OK tenuto premuto** oppure **☰**: aggiunge o toglie dai preferiti
-- **Play/Pausa**: ferma o riprende la diretta (si ricollega al momento attuale)
-- **Home**: ferma la radio ed esce (con lo screensaver invece la radio continua)
-- **Indietro** due volte dal menu: esce e ferma la radio
+| Dispositivo | File | Requisiti |
+|---|---|---|
+| Fire TV | `OndaRadio-x.y.z.apk` | Fire OS 6 o successivo |
+| Telefono / tablet | `OndaRadio-x.y.z.apk` (lo stesso) | Android 7.1 o successivo |
+| Windows | `OndaRadio-x.y.z-windows-portable.zip` | Windows 10/11 |
 
-## Telefono e tablet Android
+### Fire TV
 
-Lo **stesso APK** funziona anche su telefono e tablet (Android 7.1 o successivo): all'avvio l'app capisce
-se è su una TV o su un telefono e mostra l'interfaccia giusta.
+1. **Impostazioni → La mia Fire TV → Info**: premi 7 volte sul nome del dispositivo per sbloccare
+   le **Opzioni sviluppatore**.
+2. Installa dall'Appstore **LocalSend** (o **Downloader**) e abilitalo in
+   **Opzioni sviluppatore → Installa app sconosciute**.
+3. Invia l'APK dal PC con LocalSend (o scaricalo con Downloader) e installalo.
 
-- Barra di navigazione in basso (Preferiti, Italia, Top, Generi, Cerca) e mini player.
-- **Tocca** una stazione per ascoltarla, **tienila premuta** per i preferiti.
-- Con **Home** la radio continua in sottofondo, con i comandi nella notifica e sulla schermata di blocco.
-  Con **Indietro** o chiudendo l'app dalle app recenti la radio **si ferma**.
-- Su Android 13+ l'app chiede il permesso per le notifiche: serve solo a mostrare quei comandi.
-- Per installarlo: scarica lo zip dell'APK dal telefono, aprilo e consenti l'installazione da quella app
-  (Android lo chiede la prima volta).
+> Non funziona sui modelli con **Vega OS** (Fire TV Stick 4K Select, Fire TV Stick HD 2026):
+> lì la versione software in *Info* inizia con "1.".
 
-## Android Auto
+**Telecomando:** OK = ascolta · OK tenuto premuto o ☰ = preferiti · Home = ferma la radio ·
+Indietro due volte = esci.
 
-Sullo schermo dell'auto Onda Radio mostra Preferiti, Italia, Più ascoltate e Generi; funzionano i comandi
-al volante, la ricerca e i comandi vocali ("Ok Google, metti Radio Deejay su Onda Radio").
-Se chiudi l'app dal telefono mentre sei collegato all'auto, la radio continua.
+### Telefono e tablet
 
-Android Auto mostra solo app installate dal Play Store, quindi una volta va sbloccata l'opzione
-**Origini sconosciute** di Android Auto:
+Scarica l'APK dal browser del telefono, aprilo e consenti l'installazione quando Android lo chiede.
 
-1. Apri le impostazioni di Android Auto (Impostazioni → App → Android Auto → Altre impostazioni nell'app).
-2. Tocca 10 volte **Versione** in fondo alla pagina e conferma: si attivano le impostazioni sviluppatore.
-3. Menu ⋮ in alto a destra → **Impostazioni sviluppatore** → attiva **Origini sconosciute**.
+- Tocca una stazione per ascoltarla, tienila premuta per i preferiti.
+- Con **Home** la radio continua in sottofondo (comandi nella notifica e sulla schermata di blocco);
+  con **Indietro** o chiudendo l'app dalle recenti si ferma.
 
-## Aggiornamenti senza disinstallare
+### Android Auto
 
-Dalla versione 1.6.0 tutte le app (Fire TV, telefono, Windows) controllano una volta al giorno se c'è
-una nuova release su GitHub e propongono l'aggiornamento; si può controllare anche a mano da
-**Impostazioni → Controlla aggiornamenti**.
+L'app compare nell'auto con Preferiti, Italia, Più ascoltate e Generi; funzionano comandi al volante e voce
+("Ok Google, metti Radio Deejay su Onda Radio").
 
-**Per pubblicare una nuova versione:** GitHub → *Actions* → **Rilascia versione** → *Run workflow* →
-scrivi il numero (es. `1.6.1`) e, se vuoi, le novità. Il workflow compila, firma e pubblica tutto.
+Android Auto mostra solo app del Play Store, quindi una volta va attivata l'opzione **Origini sconosciute**:
+Impostazioni di Android Auto → tocca 10 volte **Versione** → menu ⋮ → **Impostazioni sviluppatore** →
+**Origini sconosciute**.
 
-Sicurezza degli aggiornamenti:
-- **Android:** l'APK è firmato con la chiave personale (secret `KEYSTORE_*`); l'app verifica lo SHA-256
-  pubblicato e che il certificato sia lo stesso dell'app installata, e Android rifiuta comunque
-  aggiornamenti firmati da altri. L'installazione va sempre confermata dall'utente.
-- **Windows:** l'exe è firmato con una chiave Ed25519 (secret `UPDATE_SIGNING_KEY`) la cui parte pubblica è
-  dentro l'app; la firma copre versione e contenuto esatto del file. Exe non firmati vengono rifiutati.
-- Le action di GitHub sono bloccate su commit precisi e Dependabot segnala gli aggiornamenti.
+### Windows
 
-## Impostazioni
+Estrai lo zip e avvia `OndaRadio.exe`: non serve installare nulla. I dati restano nella cartella
+`OndaRadio-data` accanto all'exe. Al primo avvio Windows potrebbe mostrare *"PC protetto da Windows"*
+(l'exe non ha una firma commerciale): **Ulteriori informazioni → Esegui comunque**.
 
-| Opzione | Cosa fa |
-|---|---|
-| Volume uniforme | Alza le radio deboli e abbassa quelle forti (max ±12 dB), in modo graduale, con limitatore anti-distorsione |
-| Risparmio dati | Quando esiste, usa la stessa radio a max 64 kbps (≈ 29 MB/ora invece di ≈ 58). Android: di default solo su rete mobile |
+Tieni l'exe in una cartella sua, non in *Download*. Spazio = play/pausa, Ctrl+F = cerca.
 
-## Requisiti
+## Privacy
 
-Serve una Fire TV con **Fire OS 6 o successivo** (Fire TV Stick 2ª gen. e successivi, 4K, 4K Max, Cube…).
+- Niente account, pubblicità, statistiche d'uso o tracker.
+- L'app si collega solo a: catalogo Radio Browser, server delle radio che ascolti, siti che ospitano i loghi
+  e GitHub (al massimo una volta al giorno, per controllare gli aggiornamenti).
+- Preferiti e impostazioni restano sul dispositivo: nessun backup su cloud.
 
-> Non funziona sui modelli con **Vega OS**, cioè Fire TV Stick 4K Select e Fire TV Stick HD 2026. Su quei modelli
-> la versione software (Impostazioni → La mia Fire TV → Info) inizia con "1.".
+## Sicurezza
 
----
+- **Aggiornamenti verificati.** Android: l'app controlla il codice SHA-256 pubblicato e che l'APK sia firmato
+  con la stessa chiave dell'app installata (Android comunque rifiuta aggiornamenti firmati da altri);
+  l'installazione va sempre confermata. Windows: l'exe deve avere una firma Ed25519 valida, legata alla versione
+  e al contenuto del file.
+- **Catalogo e loghi solo in HTTPS**, accettando solo i certificati di sistema.
+- **Dati dalla rete validati:** solo indirizzi `http`/`https`, testi ripuliti e limitati, risposte di dimensione
+  massima, mai inseriti come HTML o codice.
+- **Android:** delle schermate solo quella di avvio è raggiungibile da altre app; il servizio di riproduzione è accessibile
+  (serve ad Android Auto e ai comandi di sistema) ma accetta solo controller fidati e rivalida ogni indirizzo.
+  Build ottimizzata con R8, non debuggabile, senza log.
+- **Windows:** CSP restrittiva, nessun accesso a file o shell dall'interfaccia; l'audio passa da un proxy
+  locale (solo 127.0.0.1, protetto da token) che blocca indirizzi della rete locale e redirect da https a http.
+- **Build:** action di GitHub bloccate su commit precisi, Dependabot attivo, chiavi di firma solo nei Secrets.
 
-## 1. Creare l'APK
+**Limiti noti:** molte radio trasmettono solo in `http://`, quindi l'audio (pubblico) viaggia in chiaro;
+su Android gli indirizzi della rete locale non sono ancora bloccati come su Windows;
+l'exe Windows non ha una firma Authenticode.
 
-Scegli **una** delle due strade.
+## Crediti
 
-### Strada A: GitHub, senza installare nulla
+Catalogo stazioni: [Radio Browser](https://www.radio-browser.info) (dati della comunità).
+Riproduzione: [Media3/ExoPlayer](https://developer.android.com/media/media3) su Android,
+[Tauri](https://tauri.app) e [hls.js](https://github.com/video-dev/hls.js) su Windows.
 
-1. Crea un repository **privato** su GitHub e carica tutti i file del progetto (cartella `.github` compresa).
-2. Apri la scheda **Actions**. La build parte da sola, oppure avviala da *Build APK → Run workflow*.
-3. Dopo circa 5 minuti scarica l'artefatto **OndaRadio-apk** (è uno zip che contiene l'APK).
-
-### Strada B: Android Studio
-
-1. Apri la cartella del progetto con Android Studio, che scarica da solo SDK e dipendenze.
-2. Dal terminale di Android Studio esegui:
-
-   ```
-   ./gradlew assembleRelease
-   ```
-
-3. Troverai l'APK in `app/build/outputs/apk/release/`.
-
-### Chiave di firma (consigliata)
-
-Senza una chiave personale l'APK viene firmato con la chiave di debug. Funziona lo stesso, ma su GitHub
-la chiave cambia a ogni build: per aggiornare l'app dovresti prima disinstallarla.
-
-Crea la chiave **una sola volta** e conservala in un posto sicuro:
-
-```bash
-keytool -genkeypair -v -keystore onda-release.jks -alias onda \
-  -keyalg RSA -keysize 4096 -validity 10000
-```
-
-- **Android Studio:** copia `onda-release.jks` nella cartella del progetto e crea un file `keystore.properties`:
-
-  ```
-  storeFile=onda-release.jks
-  storePassword=LA_TUA_PASSWORD
-  keyAlias=onda
-  keyPassword=LA_TUA_PASSWORD
-  ```
-
-  Entrambi i file sono già esclusi da git tramite `.gitignore`.
-
-- **GitHub:** vai in *Settings → Secrets and variables → Actions* e aggiungi questi quattro secret:
-
-  | Secret | Valore |
-  |---|---|
-  | `KEYSTORE_BASE64` | output di `base64 -w0 onda-release.jks` |
-  | `KEYSTORE_PASSWORD` | password del keystore |
-  | `KEY_ALIAS` | `onda` |
-  | `KEY_PASSWORD` | password della chiave |
-
-## 2. Installare sulla Fire TV
-
-1. Sulla Fire TV vai in **Impostazioni → La mia Fire TV → Info** e premi 7 volte sul nome del dispositivo:
-   compare **Opzioni sviluppatore**.
-2. In **Opzioni sviluppatore** attiva **Debug ADB**.
-3. Annota l'IP della Fire TV da **Info → Rete**.
-4. Dal PC, sulla stessa rete:
-
-   ```bash
-   adb connect 192.168.1.50:5555     # il tuo IP
-   adb install -r OndaRadio.apk
-   ```
-
-   Alla prima connessione conferma la richiesta che compare sulla TV.
-5. Finita l'installazione, **disattiva di nuovo Debug ADB**: lasciarlo attivo espone la TV ad altri dispositivi
-   della rete.
-
-L'app compare in **Le tue app e i tuoi canali**. Tieni premuto il tasto Home → App per spostarla in prima fila.
-
----
-
-## Sicurezza e privacy
-
-- **Nessun tracker, nessuna pubblicità, nessuna analisi d'uso.** L'app si collega solo al catalogo Radio Browser
-  (in HTTPS), ai server delle stazioni che scegli e ai siti che ospitano i loghi.
-- **Permessi minimi:** rete, riproduzione in background e wake lock (per non interrompere l'audio).
-  Non chiede posizione, microfono, contatti o archivio.
-- **Solo HTTPS** per catalogo e loghi. Valgono solo i certificati di sistema: quelli aggiunti dall'utente o da
-  altre app vengono ignorati, il che rende più difficile intercettare il traffico.
-- Lo **stream audio** può essere in `http://`, perché molte radio trasmettono ancora così. Passa comunque in chiaro
-  solo l'audio pubblico della radio, nessun tuo dato.
-- **Validazione di tutto ciò che arriva dalla rete:** sono accettati solo URL `http`/`https` (niente `file://`,
-  `content://`, credenziali nell'URL), i testi vengono ripuliti e limitati in lunghezza, le risposte hanno una
-  dimensione massima (4 MB per il catalogo, 1 MB per i loghi) e le immagini vengono controllate prima della
-  decodifica.
-- Sono ammessi solo i server `*.api.radio-browser.info`.
-- Il **servizio di riproduzione non è esportato**: nessun'altra app può comandarlo o fargli aprire URL.
-- **Niente backup né trasferimento** dei dati dell'app. I preferiti restano solo sulla TV.
-- La build release usa **R8** (codice ridotto e offuscato), non è debuggabile e non scrive nulla nei log.
-- Niente WebView, niente codice scaricato a runtime. Le dipendenze vengono solo da Google Maven e Maven Central.
-  In GitHub Actions il wrapper di Gradle viene verificato.
-
-## Struttura
-
-```
-app/src/main/java/it/ondaradio/tv/
-  MainActivity.kt      interfaccia e navigazione col telecomando
-  PlaybackService.kt   player Media3 (ExoPlayer) in background
-  RadioBrowserApi.kt   catalogo stazioni + client HTTPS limitato
-  Station.kt           modello dati + controlli di sicurezza
-  FavoritesStore.kt    preferiti e ultima stazione
-  ImageLoader.kt       loghi (solo HTTPS, cache in memoria)
-  Adapters.kt          griglie stazioni e generi
-```
-
----
-
-## Versione per Windows (portable)
-
-Nella cartella `desktop/` c'è la versione per PC: un solo `OndaRadio.exe`, senza installazione,
-con la stessa grafica, preferiti, generi, ricerca, volume e titolo del brano in onda.
-
-- **Build:** automatica su GitHub (*Actions → Build Windows (portable)*), l'artefatto
-  `OndaRadio-Windows-portable` contiene l'exe e il file `LEGGIMI.txt`.
-- **Dati portable:** preferiti e impostazioni stanno in `OndaRadio-data` accanto all'exe.
-- **Tecnologia:** Tauri 2 (backend Rust + WebView2 di Windows), quindi l'exe pesa pochi MB.
-- **Sicurezza:** CSP restrittiva, nessun plugin di sistema (file, shell) abilitato, tutte le richieste
-  al catalogo fatte dal backend Rust in HTTPS con le stesse validazioni dell'app Android,
-  interfaccia senza `innerHTML` su dati esterni.
+Per compilare o pubblicare una versione vedi [docs/SVILUPPO.md](docs/SVILUPPO.md).
