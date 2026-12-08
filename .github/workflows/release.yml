@@ -84,9 +84,19 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "dist/OndaRadio-$VERSION.apk"
 
       - name: Verifica firma APK
+        env:
+          # Impronta pubblica del certificato Onda Radio (non è un segreto)
+          EXPECTED_CERT: 5eed6c631424021655b0d168f37c7daf5a78d7801d4ccc709f497063ce810495
         run: |
-          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          "$APKSIGNER" verify --print-certs "dist/OndaRadio-$VERSION.apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          OUT="$("${BT}apksigner" verify --verbose --print-certs "dist/OndaRadio-$VERSION.apk" 2>&1)" || { echo "$OUT"; exit 1; }
+          echo "$OUT" | grep -iE "verified using|certificate DN|certificate SHA-256" || echo "$OUT"
+          DIGEST="$(echo "$OUT" | grep -i "certificate SHA-256 digest" | head -1 | sed 's/.*: *//' | tr -d ' :' | tr 'A-F' 'a-f')"
+          if [ "$DIGEST" != "$EXPECTED_CERT" ]; then
+            echo "::error::Certificato dell'APK inatteso: '$DIGEST'"; exit 1
+          fi
+          echo "Certificato corretto"
 
       - name: Pulizia chiave
         if: always()
