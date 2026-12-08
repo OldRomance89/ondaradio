@@ -68,6 +68,14 @@ class Leveler {
     if (this.output) this.output.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
   }
 
+  /** true se all'ingresso del grafo arriva solo silenzio digitale (tutti campioni a zero). */
+  isSilent() {
+    if (!this.ctx || this.ctx.state !== 'running') return true;
+    this.analyser.getFloatTimeDomainData(this.buffer);
+    for (let i = 0; i < this.buffer.length; i++) if (this.buffer[i] !== 0) return false;
+    return true;
+  }
+
   tick() {
     if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     this.analyser.getFloatTimeDomainData(this.buffer);

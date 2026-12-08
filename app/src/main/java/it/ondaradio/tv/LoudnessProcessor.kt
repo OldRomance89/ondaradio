@@ -14,7 +14,8 @@ class LoudnessProcessor(private val agc: AutoGain) : BaseAudioProcessor() {
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val encoding = inputAudioFormat.encoding
         if (encoding != C.ENCODING_PCM_16BIT && encoding != C.ENCODING_PCM_FLOAT) {
-            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+            // Formato non gestito (es. PCM a 24/32 bit): il processore si fa da parte e l'audio passa intatto
+            return AudioProcessor.AudioFormat.NOT_SET
         }
         agc.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
         return inputAudioFormat

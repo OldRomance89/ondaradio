@@ -79,6 +79,8 @@ directAudio.preload = 'none';
 let active = graphAudio;
 let mode = 'proxy';          // proxy | hls | direct
 let reachedPlaying = false;
+let currentSource = null;    // stazione effettivamente collegata (può essere la versione leggera)
+let watchdog = 0;
 let playToken = 0;
 let proxyFailures = 0;       // dopo 3 ripieghi riusciti si va diretti per il resto della sessione
 const leveler = new window.Leveler();
@@ -365,6 +367,7 @@ function markPlayingCard() {
 
 function stopAudio() {
   playToken++;
+  clearTimeout(watchdog);
   if (hls) { hls.destroy(); hls = null; }
   for (const a of [graphAudio, directAudio]) {
     a.pause();
@@ -399,6 +402,7 @@ async function play(st) {
     if (token !== playToken) return;
   }
 
+  currentSource = source;
   if (source.hls && window.Hls && window.Hls.isSupported() && graphReady) {
     mode = 'hls';
     active = graphAudio;
@@ -415,6 +419,7 @@ async function play(st) {
       mode = 'proxy';
       active = graphAudio;
       graphAudio.src = info.url;
+      armWatchdog();
     } catch (_) {
       if (token !== playToken) return;
       playDirect(source);
@@ -425,9 +430,49 @@ async function play(st) {
     return;
   }
   applyVolume();
-  active.play().catch((err) => { if (err && err.name !== 'AbortError') onMediaError(active); });
+  // L'elemento va catturato: se nel frattempo si passa al ripiego, "active" cambia
+  const el = active;
+  el.play().catch((err) => { if (err && err.name !== 'AbortError') onMediaError(el); });
   invoke('register_click', { uuid: st.uuid }).catch(() => {});
   updateMediaSession();
+}
+
+/**
+ * Se tramite il proxy la radio non parte entro 10 secondi (nessun errore, ma nemmeno audio),
+ * si passa al collegamento diretto.
+ */
+function armWatchdog() {
+  clearTimeout(watchdog);
+  const token = playToken;
+  watchdog = setTimeout(() => {
+    if (token === playToken && mode === 'proxy' && !reachedPlaying) fallbackToDirect();
+  }, 10000);
+}
+
+/**
+ * Proxy attivo e "in riproduzione" ma l'audio che arriva al volume uniforme è silenzio digitale
+ * assoluto: qualcosa blocca il flusso (es. CORS). Si controlla due volte e poi si va diretti.
+ */
+function checkSilence() {
+  const token = playToken;
+  let silentChecks = 0;
+  const probe = () => {
+    if (token !== playToken || mode !== 'proxy' || state.status !== 'live') return;
+    silentChecks = leveler.isSilent() ? silentChecks + 1 : 0;
+    if (silentChecks >= 2) { fallbackToDirect(); return; }
+    if (silentChecks > 0) setTimeout(probe, 2500);
+  };
+  setTimeout(probe, 3000);
+}
+
+function fallbackToDirect() {
+  if (!state.current) return;
+  proxyFailures++;
+  clearTimeout(watchdog);
+  invoke('close_stream').catch(() => {});
+  reachedPlaying = false;
+  setStatus('buffering');
+  playDirect(currentSource || state.current);
 }
 
 /** Ripiego: collegamento diretto alla radio (niente volume uniforme né titolo del brano). */
@@ -438,7 +483,10 @@ function playDirect(source) {
   graphAudio.removeAttribute('src');
   directAudio.src = source.streamUrl;
   applyVolume();
-  directAudio.play().catch((err) => { if (err && err.name !== 'AbortError') onStreamError(); });
+  const token = playToken;
+  directAudio.play().catch((err) => {
+    if (err && err.name !== 'AbortError' && token === playToken && active === directAudio) onStreamError();
+  });
 }
 
 /** È una diretta: "pausa" chiude lo stream, "play" si ricollega al momento attuale. */
@@ -457,9 +505,7 @@ function onMediaError(elem) {
   if (elem !== active || state.status === 'paused') return;
   // Il proxy non ce l'ha fatta con questa radio: si riprova collegandosi direttamente
   if (mode === 'proxy' && !reachedPlaying && state.current) {
-    proxyFailures++;
-    invoke('close_stream').catch(() => {});
-    playDirect(state.current);
+    fallbackToDirect();
     return;
   }
   onStreamError();
@@ -475,8 +521,9 @@ for (const a of [graphAudio, directAudio]) {
   a.addEventListener('playing', () => {
     if (a !== active) return;
     reachedPlaying = true;
-    if (mode === 'proxy') proxyFailures = 0;
+    clearTimeout(watchdog);
     setStatus('live');
+    if (mode === 'proxy') checkSilence();
   });
   a.addEventListener('waiting', () => { if (a === active && state.status === 'live') setStatus('buffering'); });
   a.addEventListener('error', () => { if (a.getAttribute('src') || (a === graphAudio && hls)) onMediaError(a); });
