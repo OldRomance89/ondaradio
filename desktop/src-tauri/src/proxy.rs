@@ -9,7 +9,7 @@
 //! - ascolta solo su 127.0.0.1, porta casuale;
 //! - ogni URL contiene un token casuale di 256 bit: altri programmi o siti non possono usarlo;
 //! - accetta solo l'host 127.0.0.1:porta (difesa dal DNS rebinding) e solo lo stream corrente;
-//! - inoltra solo URL http/https pubblici, validati, e non segue redirect da https a http.
+//! - inoltra solo URL http/https pubblici, validati, e non segue redirect verso la rete locale.
 
 use crate::{icy, safety};
 use reqwest::{redirect, Client};
@@ -36,6 +36,8 @@ pub struct Proxy {
     port: u16,
     token: String,
     current: Mutex<Option<(u64, String)>>,
+    /// Stream rifiutati perché portavano alla rete locale: niente ripiego diretto per questi
+    blocked: Mutex<Vec<u64>>,
     next_id: AtomicU64,
     connections: AtomicUsize,
     client: Client,
@@ -51,6 +53,7 @@ impl Proxy {
             port,
             token: random_token()?,
             current: Mutex::new(None),
+            blocked: Mutex::new(Vec::new()),
             next_id: AtomicU64::new(1),
             connections: AtomicUsize::new(0),
             client: upstream_client()?,
@@ -90,6 +93,20 @@ impl Proxy {
         }
     }
 
+    /// true se lo stream `id` è stato rifiutato per un redirect verso la rete locale.
+    pub fn is_blocked(&self, id: u64) -> bool {
+        self.blocked.lock().map(|b| b.contains(&id)).unwrap_or(false)
+    }
+
+    fn mark_blocked(&self, id: u64) {
+        if let Ok(mut b) = self.blocked.lock() {
+            if b.len() > 64 {
+                b.clear();
+            }
+            b.push(id);
+        }
+    }
+
     fn is_current(&self, id: u64) -> bool {
         self.current.lock().map(|c| c.as_ref().map(|(i, _)| *i) == Some(id)).unwrap_or(false)
     }
@@ -117,12 +134,16 @@ impl Proxy {
             .to_string();
 
         let mut resp = match self.client.get(&url).header("Icy-MetaData", "1").send().await {
-            Ok(r) if r.status().is_success() => r,
-            _ => return respond_error(&mut socket, 502).await,
+            Ok(r) => r,
+            Err(_) => return respond_error(&mut socket, 502).await,
         };
-        // Il redirect potrebbe aver portato su un host locale
-        if !safety::is_public_host(resp.url().as_str()) {
+        // Un redirect non seguito significa che portava alla rete locale (vedi upstream_client)
+        if resp.status().is_redirection() || !safety::is_public_host(resp.url().as_str()) {
+            self.mark_blocked(id);
             return respond_error(&mut socket, 403).await;
+        }
+        if !resp.status().is_success() {
+            return respond_error(&mut socket, 502).await;
         }
         let content_type = resp
             .headers()
@@ -264,14 +285,17 @@ fn random_token() -> Result<String, String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Client per gli stream: niente downgrade da https a http e niente redirect verso la rete locale.
+/// Client per gli stream: al massimo 5 redirect e mai verso la rete locale.
+///
+/// I redirect da https a http sono ammessi: molte radio (es. Dance Wave!) pubblicano un indirizzo https
+/// che rimanda al server di streaming in http. Bloccarli non aggiungeva sicurezza, perché il ripiego
+/// diretto della WebView li segue comunque, e toglieva volume uniforme e titolo a quelle radio.
+/// L'audio è pubblico e i dati dello stream non vengono mai eseguiti.
 pub fn upstream_client() -> Result<Client, String> {
     let policy = redirect::Policy::custom(|attempt| {
-        let downgrade = attempt.previous().last().map_or(false, |prev| prev.scheme() == "https")
-            && attempt.url().scheme() == "http";
         if attempt.previous().len() >= 5 {
             attempt.error("troppi redirect")
-        } else if downgrade || !safety::is_public_host(attempt.url().as_str()) {
+        } else if !safety::is_public_host(attempt.url().as_str()) {
             attempt.stop()
         } else {
             attempt.follow()

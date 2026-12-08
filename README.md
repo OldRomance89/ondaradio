@@ -83,7 +83,7 @@ Tieni l'exe in una cartella sua, non in *Download*. Spazio = play/pausa, Ctrl+F 
   (serve ad Android Auto e ai comandi di sistema) ma accetta solo controller fidati e rivalida ogni indirizzo.
   Build ottimizzata con R8, non debuggabile, senza log.
 - **Windows:** CSP restrittiva, nessun accesso a file o shell dall'interfaccia; l'audio passa da un proxy
-  locale (solo 127.0.0.1, protetto da token) che blocca indirizzi della rete locale e redirect da https a http.
+  locale (solo 127.0.0.1, protetto da token) che blocca gli indirizzi della rete locale, anche dopo un redirect.
 - **Build:** action di GitHub bloccate su commit precisi, Dependabot attivo, chiavi di firma solo nei Secrets.
 
 **Limiti noti:** molte radio trasmettono solo in `http://`, quindi l'audio (pubblico) viaggia in chiaro;

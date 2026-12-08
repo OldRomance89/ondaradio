@@ -465,10 +465,21 @@ function checkSilence() {
   setTimeout(probe, 3000);
 }
 
-function fallbackToDirect() {
+async function fallbackToDirect() {
   if (!state.current) return;
-  proxyFailures++;
   clearTimeout(watchdog);
+  const token = playToken;
+  // Se il proxy l'ha rifiutata perché rimandava alla rete locale, niente collegamento diretto
+  let blocked = false;
+  try { blocked = await invoke('stream_blocked', { id: state.nowGen }); } catch (_) { /* */ }
+  if (token !== playToken) return;
+  if (blocked) {
+    stopAudio();
+    setStatus('error');
+    toast('Indirizzo della stazione non consentito');
+    return;
+  }
+  proxyFailures++;
   invoke('close_stream').catch(() => {});
   reachedPlaying = false;
   setStatus('buffering');

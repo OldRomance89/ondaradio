@@ -74,6 +74,12 @@ fn close_stream(proxy: State<'_, Arc<proxy::Proxy>>) {
     proxy.close();
 }
 
+/// true se lo stream è stato rifiutato perché rimandava alla rete locale (niente ripiego diretto).
+#[tauri::command]
+fn stream_blocked(proxy: State<'_, Arc<proxy::Proxy>>, id: u64) -> bool {
+    proxy.is_blocked(id)
+}
+
 #[tauri::command]
 fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
@@ -121,6 +127,7 @@ fn main() {
             save_state,
             open_stream,
             close_stream,
+            stream_blocked,
             app_version,
             check_update,
             install_update
