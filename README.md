@@ -1,6 +1,6 @@
 # Onda Radio
 
-Web radio per **Fire TV**, **telefono e tablet Android** (con **Android Auto**) e **Windows**.
+Web radio per **Fire TV**, **telefono e tablet Android** (con **Android Auto**), **Windows** e **Linux**.
 Decine di migliaia di stazioni dal catalogo gratuito [Radio Browser](https://www.radio-browser.info),
 senza account, pubblicità o tracciamento.
 
@@ -23,6 +23,7 @@ senza account, pubblicità o tracciamento.
 | Fire TV | `OndaRadio-x.y.z.apk` | Fire OS 6 o successivo |
 | Telefono / tablet | `OndaRadio-x.y.z.apk` (lo stesso) | Android 7.1 o successivo |
 | Windows | `OndaRadio-x.y.z-windows-portable.zip` | Windows 10/11 |
+| Linux | `OndaRadio-x.y.z-linux-amd64.deb` | Ubuntu 24.04 o successivo, 64 bit |
 
 ### Fire TV
 
@@ -62,6 +63,15 @@ Estrai lo zip e avvia `OndaRadio.exe`: non serve installare nulla. I dati restan
 (l'exe non ha una firma commerciale): **Ulteriori informazioni → Esegui comunque**.
 
 Tieni l'exe in una cartella sua, non in *Download*. Spazio = play/pausa, Ctrl+F = cerca.
+
+### Linux
+
+```bash
+sudo apt install ./OndaRadio-x.y.z-linux-amd64.deb
+```
+
+Preferiti e impostazioni stanno in `~/.local/share/it.ondaradio.desktop`. Su Linux l'app non si
+aggiorna da sola: per una nuova versione si installa il nuovo pacchetto.
 
 ## Privacy
 

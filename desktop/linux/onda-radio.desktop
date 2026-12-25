@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Onda Radio
+Comment=Ascolta le web radio
+Exec=onda-radio
+Icon=onda-radio
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=onda-radio

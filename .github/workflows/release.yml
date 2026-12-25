@@ -1,7 +1,7 @@
 name: Rilascia versione
 
 # Avvio manuale: Actions → "Rilascia versione" → Run workflow → scrivi la versione (es. 1.6.1).
-# Compila APK (TV, telefono, Android Auto) ed exe Windows, li firma e pubblica una release:
+# Compila APK (TV, telefono, Android Auto) ed exe Windows (firmati) e pacchetto .deb per Linux, poi pubblica una release:
 # le app installate la troveranno da sole e si aggiorneranno senza disinstallare.
 on:
   workflow_dispatch:
@@ -163,8 +163,57 @@ jobs:
           path: desktop/dist/*
           retention-days: 3
 
+  linux:
+    needs: check
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Librerie di sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev build-essential pkg-config dpkg-dev
+
+      - name: Strumenti di build
+        run: npm ci
+
+      - name: Imposta versione
+        run: node scripts/set-version.mjs "$VERSION"
+
+      - name: Test del backend
+        working-directory: desktop/src-tauri
+        run: cargo test --release
+
+      - name: Build eseguibile
+        run: npx tauri build --no-bundle
+
+      - name: Pacchetto .deb
+        run: scripts/build-deb.sh "$VERSION"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-linux
+          path: desktop/dist/*
+          retention-days: 3
+
   publish:
-    needs: [check, android, windows]
+    needs: [check, android, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

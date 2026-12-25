@@ -793,6 +793,8 @@ function setupSettings() {
     saveState();
     toast(state.dataSaver ? 'Risparmio dati attivo dalla prossima stazione' : 'Risparmio dati disattivato');
   });
+  // Su Linux non c'è l'aggiornamento automatico: la riga viene nascosta
+  if (/Linux/.test(navigator.userAgent)) $('checkUpdateBtn').classList.add('hidden');
   $('checkUpdateBtn').addEventListener('click', () => checkUpdate(false));
   $('updateLater').addEventListener('click', () => $('updateBanner').classList.add('hidden'));
   $('updateNow').addEventListener('click', installUpdate);

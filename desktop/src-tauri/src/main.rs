@@ -94,6 +94,10 @@ fn app_version(app: AppHandle) -> String {
 /// Controlla se su GitHub c'è una versione più recente (firmata).
 #[tauri::command]
 async fn check_update(app: AppHandle, updates: State<'_, UpdateState>) -> Result<Option<update::Release>, String> {
+    // Su Linux gli aggiornamenti arrivano con il pacchetto .deb: la release firmata è un exe Windows
+    if cfg!(target_os = "linux") {
+        return Ok(None);
+    }
     let current = app.package_info().version.to_string();
     let release = update::check(&updates.client, &current).await?;
     if let Ok(mut slot) = updates.available.lock() {
@@ -105,6 +109,9 @@ async fn check_update(app: AppHandle, updates: State<'_, UpdateState>) -> Result
 /// Scarica, verifica la firma, sostituisce l'exe e riavvia l'app.
 #[tauri::command]
 async fn install_update(app: AppHandle, updates: State<'_, UpdateState>) -> Result<(), String> {
+    if cfg!(target_os = "linux") {
+        return Err("Su Linux installa il nuovo pacchetto .deb".into());
+    }
     let release = updates
         .available
         .lock()
@@ -118,7 +125,9 @@ async fn install_update(app: AppHandle, updates: State<'_, UpdateState>) -> Resu
 }
 
 fn main() {
-    update::cleanup_leftovers();
+    if cfg!(windows) {
+        update::cleanup_leftovers();
+    }
     let api = api::Api::new().expect("impossibile creare il client HTTP");
     let update_client = update::client().expect("impossibile creare il client HTTP");
 
@@ -144,7 +153,12 @@ fn main() {
                 .path()
                 .app_local_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("OndaRadio"));
-            let dir = storage::data_dir(fallback);
+            let dir = if cfg!(target_os = "linux") {
+                std::fs::create_dir_all(&fallback)?;
+                fallback
+            } else {
+                storage::data_dir(fallback)
+            };
             app.manage(storage::Store::new(dir.join("onda-radio.json")));
 
             // Proxy audio locale: i titoli dei brani arrivano all'interfaccia come eventi
